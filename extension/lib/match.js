@@ -387,8 +387,20 @@
     function scan(text, limit) {
       const c = collector(limit);
       if (!entries.length || !text) return c.out;
-      for (const re of allowRe) text = String(text).replace(re, ' ');
       let { toks, joins } = tokenizeJoins(text);
+      if (!toks.length) return c.out;
+      // Ausnahmen (ALLOW, ALLOW_RE) nehmen nur Treffer weg. Trifft der Text auch ohne sie nichts – das gilt für
+      // fast jeden Text einer Seite –, müssen sie gar nicht erst gesucht werden (gemessen 45 ms je Seitenaufruf).
+      const exceptions = allowList.length > 0 || allowRe.length > 0;
+      if (exceptions && !partial && !fuzzy) {
+        const probe = collector(1);
+        scanIndexed(toks, joins, probe);
+        if (!probe.out.length) return c.out;
+      }
+      if (allowRe.length) {
+        for (const re of allowRe) text = String(text).replace(re, ' ');
+        ({ toks, joins } = tokenizeJoins(text));
+      }
       if (allowList.length) ({ toks, joins } = stripAllowed(toks, joins));
       if (!toks.length) return c.out;
       if (!partial && !fuzzy) {

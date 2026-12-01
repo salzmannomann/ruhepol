@@ -964,6 +964,68 @@ Im Hintergrund selbst dauern die Anfragen gleich lang oder kürzer.
 Test: `test/semantik.mjs` („KI-Treffer mit gutem Ton wird gar nicht erst ausgeblendet“), schlägt mit dem
 alten Stand fehl.
 
+### Halbe Rechenzeit auf der Seite (1.31.5)
+
+Ruhepol rechnete je Seitenaufruf rund 0,85 s im Hauptthread der Seite (dort, wo auch die Seite selbst
+rechnet und zeichnet). Gemessen mit dem Profiler (`tools/profil.mjs`, jetzt auch aufgeteilt nach der
+aufrufenden Funktion) und mit Zählern in einem Messstand:
+
+**1. Jeder Bereich nur einmal.** Beim Laden meldet der Browser jedes neue Element einzeln. Ruhepol stellte
+jedes davon in die Warteschlange und durchlief es später samt allem darunter – verschachtelte Inhalte also
+einmal je Vorfahr. Gezählt auf fünf Seiten mit 10.000–15.000 Knoten: 45.000–150.000 besuchte Knoten je
+Aufruf, das 8- bis 14-Fache. Jetzt wird ein neuer Knoten nicht eigens eingereiht, wenn ein Vorfahr schon
+wartet (dessen Durchlauf kommt ohnehin vorbei); dasselbe gilt für die Sofortprüfung neuer Texte. Ändert
+sich nur `alt`, `title` oder `aria-label` eines Elements (krone.at: rund 1200 Mal je Aufruf), wird nur
+dieses Element angesehen statt alles darunter.
+
+| besuchte Knoten je Aufruf | derStandard | Kurier | Krone | OÖN | Heute |
+|---|---|---|---|---|---|
+| 1.31.4 | 89.000 | 121.000 | 45.000 | 71.000 | 149.000 |
+| 1.31.5 | 13.000 | 20.000 | 10.000 | 9.000 | 13.000 |
+
+**2. Unscharfstellen gebündelt.** Die Unscharf-Klassen wirken auf den ganzen Teilbaum. Wurde ein Teaser
+unscharf gestellt, musste der Browser bei der nächsten Größenabfrage (welcher Block gehört zum nächsten
+Treffer?) die Stile neu berechnen: 25–42 Mal je Seitenaufruf. Jetzt werden die Klassen gesammelt und am
+Ende des Arbeitsschritts gesetzt, spätestens gleich nach der laufenden Aufgabe und damit immer vor dem
+nächsten gezeichneten Bild. Das Ergebnis der Blockprüfung wird innerhalb einer Aufgabe je Element gemerkt
+(50–70 % der Aufrufe waren Wiederholungen mit demselben Ergebnis). Teure Größenabfragen je Aufruf: 42 / 26 /
+25 / 11 → 6 / 6 / 11 / 11 (derStandard, Kurier, Krone, OÖN), ihre Dauer zusammen 397 → 276 ms. Der Rest
+sind Neuberechnungen, die die Seite selbst ausgelöst hat.
+
+**3. Kleinere Posten:** eigene Elemente am Klassen-Attribut erkennen statt je Element eine Klassenliste
+anzulegen (53 → 11 ms); „bearbeitbar?“ nur bei Elementen mit dem Attribut fragen (die Eigenschaft sucht
+sonst jedes Mal die Vorfahren ab); erst das Schlagwort prüfen und nur bei einem Treffer die Vorfahren nach
+einem schon unscharfen Block absuchen (48 → 0 ms); die Ausnahmenliste nur anwenden, wenn der Text ohne sie
+überhaupt etwas trifft (45 → 0 ms).
+
+Rechenzeit der Erweiterung im Hauptthread (6 Seiten × 3 Aufrufe, Stände abwechselnd, wie ein erster Besuch):
+
+| ms je Seitenaufruf | orf.at | derStandard | Kurier | Krone | Heute | OÖN | Mittel |
+|---|---|---|---|---|---|---|---|
+| 1.31.4 | 235 | 1040 | 1028 | 895 | 1335 | 789 | 887 |
+| 1.31.5 | 201 | 419 | 515 | 530 | 517 | 404 | 431 |
+
+Größte Posten vorher → nachher (ms je Aufruf): Textdurchlauf 118 → 23, Blockprüfung 99 → 61, Vorfahren-Suche
+69 → 10, Knotenfilter 64 → 16, Ausnahmenliste 40 → 0. Die Treffer sind dieselben: auf fünf Seiten (nur
+Schlagwörter, mit Scrollen) je Stand 52, 46, 40, 44 und 28 unscharfe Blöcke, kein Unterschied.
+
+Sichtbar ändert sich dadurch nichts, und das soll es auch nicht: Gesamtvergleich (`tools/vergleich.mjs`,
+18 Aufrufe je Stand) Bilder 0,60 → 0,62 s, KI-Erkennung sichtbarer Teaser 0,40 → 0,46 s, Blockierzeit
+109 → 103 ms, alles innerhalb der Schwankung; Aufblitzen beim Wiederbesuch (`tools/spaet.mjs`, 12 Aufrufe
+je Stand) in beiden Ständen 0. Die Arbeit lief schon bisher in kurzen Leerlauf-Häppchen und hat die Seite
+kaum blockiert; sie ist jetzt nur halb so viel (weniger Last für Prozessor und Akku, die Prüfung einer Seite
+ist früher fertig).
+
+Tests (`test/extra.mjs`, Testseite `test/site/tief.html`): 60 einzeln eingehängte, zehn Ebenen tiefe Texte
+werden 60 Mal geprüft statt 720 Mal (gezählt mit dem Aufrufzähler des Browsers); 120 Treffer auf einmal
+lösen weniger als 60 Stilberechnungen aus statt 121.
+
+**Gemessen, nicht umgesetzt:** ein handgeschriebener Durchlauf statt des `TreeWalker` mit Filterfunktion.
+Er wäre 3- bis 5-mal schneller (ganze Seite: 9 → 1,9 ms auf kurier.at), aber seit jeder Bereich nur einmal
+durchlaufen wird, macht der Durchlauf nur noch rund 40 ms je Aufruf aus; der Umbau des Kerns lohnt das
+Risiko nicht. Die verbleibende Blockprüfung (61 ms) ließe sich nur noch senken, wenn Ruhepol ohne
+Größenabfragen auskäme.
+
 ### Wortlisten und Bedeutungs-Filter an frischen Teasern nachgeschärft (1.31.4)
 
 Grundlage sind zwei Sammlungen frischer Teaser vom 1. Dezember 2026 (`tools/teaser-sammeln.mjs`), jeweils

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Verschachtelte Inhalte</title>
+<style>article{border:1px solid #ccc;margin:4px;padding:4px;width:300px}</style></head>
+<body>
+  <h1>Verschachtelte Inhalte</h1>
+  <div id="ziel"></div>
+  <div id="liste"></div>
+  <script>
+    // Wie eine ladende Seite: Jedes Element wird einzeln eingehängt, erst außen, dann innen. Der Browser meldet
+    // der Erweiterung jedes davon einzeln; geprüft werden soll jeder Text trotzdem nur einmal.
+    window.baue = (n, tiefe) => {
+      const ziel = document.getElementById('ziel');
+      for (let i = 0; i < n; i++) {
+        let cur = ziel;
+        for (let d = 0; d < tiefe; d++) { const div = document.createElement('div'); cur.append(div); cur = div; }
+        const p = document.createElement('p');
+        cur.append(p);
+        p.append('Meldung Nummer ' + i + ' vom Wochenmarkt am Hauptplatz');
+      }
+    };
+    // Viele Teaser mit Schlagwort auf einmal.
+    window.treffer = (n) => {
+      const liste = document.getElementById('liste');
+      for (let i = 0; i < n; i++) {
+        const a = document.createElement('article');
+        a.innerHTML = '<h2>Lawine sperrt Straße Nummer ' + i + '</h2><p>Die Zufahrt bleibt vorerst gesperrt.</p>';
+        liste.append(a);
+      }
+    };
+  </script>
+</body>
+</html>

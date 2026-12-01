@@ -79,7 +79,23 @@ for (let round = 0; round < ROUNDS; round++) for (const url of URLS) {
       }
     }
     const inclTop = Object.entries(incl).sort((a, b) => b[1] - a[1]).slice(0, 60).map(([k, ms]) => `${k}=${Math.round(ms)}`);
-    out.push({ round, url, v, ext, extIncl, top, incl: inclTop });
+    // Eigene Zeit je Funktion (wie „top“), aufgeteilt nach der aufrufenden Erweiterungsfunktion: „blockOk ← findBlock“
+    const von = {};
+    for (const [id, ms] of dt) {
+      let cur = id, fnName = null;
+      while (cur !== undefined) {
+        const n = nodes.get(cur); const u = n.callFrame.url || '';
+        if (u.startsWith('chrome-extension://')) {
+          const name = n.callFrame.functionName || '(anon)';
+          if (fnName === null) fnName = name;
+          else if (name !== fnName) { const k = `${fnName} ← ${name}`; von[k] = (von[k] || 0) + ms; fnName = undefined; break; }
+        }
+        cur = parent.get(cur);
+      }
+      if (fnName) { const k = `${fnName} ← (Browser)`; von[k] = (von[k] || 0) + ms; }
+    }
+    const vonTop = Object.entries(von).sort((a, b) => b[1] - a[1]).slice(0, 80).map(([k, ms]) => `${k}=${Math.round(ms)}`);
+    out.push({ round, url, v, ext, extIncl, top, incl: inclTop, von: vonTop });
     console.error(round, url, v, 'eigen', Math.round(ext), 'inkl', Math.round(extIncl));
     await p.close();
     writeFileSync(D + (process.env.OUT || 'profil.json'), JSON.stringify(out));

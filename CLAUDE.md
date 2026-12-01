@@ -22,6 +22,9 @@ Messungen: `README.md`.
   KI-Threads ab 1.23, entdeckt erst bei 1.30).
 - Kosten im Hauptthread der Seite klein halten: keine Lageabfragen (`getBoundingClientRect`) in heißen
   Pfaden; Teures in Leerlaufzeiten (`requestIdleCallback`) oder über `IntersectionObserver`.
+  Sichtbare Klassen (`sf-blurred`, `sf-pre` entfernen) nicht mitten in einer Schleife setzen, sondern über
+  `classSoon` bündeln (sonst erzwingt die nächste Größenabfrage eine Stilberechnung je Treffer). Neue Knoten nicht
+  einzeln durchlaufen, wenn ein Vorfahr schon in `pendingRoots` wartet.
 
 ## Ablauf je Änderung
 
@@ -71,7 +74,8 @@ Prüfsumme stehen in `tools/HIER-MODELL-ABLEGEN.txt` (liegt jeder ZIP bei).
 - `vergleich.mjs` + `auswertung.mjs` – Gesamtvergleich auf echten Seiten (Bilder unscharf, KI-Zeit,
   Blockierzeit, Treffer). Läuft headless mit `--disable-quic`, `--ignore-certificate-errors`, Mac-Kennung;
   Cookie-Abfragen werden beim Aufwärmen bestätigt.
-- `profil.mjs` – CPU-Profil: Rechenzeit der Erweiterung im Hauptthread, teuerste Funktionen.
+- `profil.mjs` – CPU-Profil: Rechenzeit der Erweiterung im Hauptthread, teuerste Funktionen, auch aufgeteilt
+  nach aufrufender Funktion (Feld `von`).
 - `bilder-sammeln.mjs` → `bilder-pruefen.mjs` → `bilder-auswerten.js` – echte Nachrichtenbilder samt
   Texterkennungs-Ergebnis sammeln (nur lokal in `.vergleich/bilder/`) und eine Bild-Vorprüfung daran messen.
 - `bilder-vorstufe.mjs [deu+eng|deu]` → `vorstufe-auswerten.js` – am selben Bildbestand Tesseract messen:
@@ -119,7 +123,7 @@ bewertet) mit Grund, Liste, Text, Entscheidungsverlauf, Seitenausschnitt, Versio
 Zähler je Seite und Tag. Daraus Fehlfälle ableiten, als neutrale Testfälle nachbauen, messen.
 Inhalte daraus nie ins Repo.
 
-## Offene Ideen (Stand 1.31.4)
+## Offene Ideen (Stand 1.31.5)
 
 Erledigt bis 1.30.9 (README): Texterkennung doppelt so schnell (PPM), Schlagwortprüfung, KI-Vorrang für
 wartende Bilder, weniger Neuvermessen; ein Bild braucht ~0,5 s bis scharf. Verworfen: Tesseract-Vorstufe,
@@ -128,7 +132,8 @@ Nachrichten“ mit Beispielvergleich, Abbildung gehört zur Teaser-Karte, Ausnah
 neuere Sprachmodelle geprüft und verworfen (Granite R2, Bekko, EmbeddingGemma 300m/2; README), ebenso das
 Auffrischen der Beispiel-Teaser; Artikel mit Teasern im Artikel gelten als Artikel. 1.31.3: KI-Treffer mit
 gutem Ton werden gar nicht erst unscharf. 1.31.4: Wortlisten und Bedeutungs-Filter an 900 frisch eingestuften
-Teasern nachgeschärft.
+Teasern nachgeschärft. 1.31.5: Rechenzeit im Hauptthread halbiert (jeder Bereich nur einmal durchlaufen,
+Unscharfstellen gebündelt).
 
 1. **Bedeutungs-Filter und Listen:** 1.31.4 hat Wortformen ergänzt und zehn neutrale Vergleichstexte samt
    Schwellen eingestellt (README): durchgerutscht 15 → 3 von 147, unbedenkliche unscharf 53 → 46 von 636. Offen:
@@ -149,5 +154,7 @@ Teasern nachgeschärft.
    restlichen Ton-Anfragen, sichtbarer Gewinn gering).
 4. **KI auf der Grafikkarte (WebGPU)** und **KI-Threads bei 8+ Kernen:** nur auf dem Mac des Nutzers messbar
    (Messseite in der Erweiterung).
-5. **Restliche Rechenzeit im Hauptthread** (~975 ms je Seitenaufruf): `blockOk`/`findBlock`, `acceptNode`,
-   `closestDeep`. Mit `tools/profil.mjs`.
+5. **Restliche Rechenzeit im Hauptthread** (seit 1.31.5 ~430 ms je Seitenaufruf, vorher ~890): größter Posten
+   ist die Blockprüfung `blockOkNow` (~60 ms, erzwungene Neuberechnungen der Seite bei `getBoundingClientRect`),
+   dann `onMutations` (~35 ms). Ein handgeschriebener Durchlauf statt `TreeWalker` wäre 3–5-mal schneller,
+   bringt nach 1.31.5 aber nur noch ~10–20 ms. Mit `tools/profil.mjs` (zeigt auch „Funktion ← Aufrufer“).

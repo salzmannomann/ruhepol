@@ -66,6 +66,7 @@
 
   const hitBlocks = new Set();
   const pendingRoots = new Set();
+  const pendingAttrs = new Set(); // Elemente, bei denen sich nur alt/title/aria-label geändert hat
   let idleHandle = null;
   let activeWalker = null;
   let observer = null;
@@ -510,6 +511,7 @@
     mutationTimer = null;
     mutationBuffer.length = 0;
     pendingRoots.clear();
+    pendingAttrs.clear();
     activeWalker = null;
     ocrWaiting.clear();
     learnCandidates.clear();
@@ -719,17 +721,45 @@
     return a && a.getElementsByTagName('img').length ? a : null;
   }
 
+  /*
+   * Sichtbare Änderungen gebündelt: Unscharf-Klassen wirken über „:not(:is(.sf-blurred, .sf-pre) *)“ auf den
+   * ganzen Teilbaum. Setzt man sie sofort, muss der Browser bei der nächsten Größenabfrage (blockOk für den
+   * nächsten Treffer) die Stile neu berechnen – gemessen 25–40 Mal je Seitenaufruf, 30–100 ms. Stattdessen
+   * werden sie gesammelt und am Ende des Arbeitsschritts gesetzt, spätestens gleich nach der laufenden Aufgabe
+   * (Mikrotask) und damit immer, bevor der Browser das nächste Bild zeichnet.
+   */
+  const visualQueue = []; // abwechselnd: Element, Klasse, true = setzen / false = Vorsorge aufheben
+  function classSoon(el, cls, add) {
+    visualQueue.push(el, cls, add);
+    if (visualQueue.length === 3) queueMicrotask(flushVisual);
+  }
+
+  function flushVisual() {
+    if (blockOkCache.size) blockOkCache.clear();
+    if (!visualQueue.length) return;
+    const q = visualQueue.splice(0);
+    for (let i = 0; i < q.length; i += 3) {
+      const el = q[i];
+      if (q[i + 2]) {
+        if (el.dataset.sfHit) el.classList.add(q[i + 1]); // inzwischen wieder aufgedeckt: nichts setzen
+      } else if (!preBlurred.has(el)) { // nicht inzwischen neu vorsorglich unscharf gestellt
+        el.classList.remove(q[i + 1]);
+        showAfterPre(el);
+      }
+    }
+  }
+
   /** Genaue Entscheidung für diesen Text ist gefallen: Vorsorge des umgebenden Blocks aufheben. */
   function endPre(el) {
     const pre = el && el.closest('.sf-pre');
-    if (!pre) return;
-    pre.classList.remove('sf-pre');
+    if (!pre || !preBlurred.has(pre)) return; // schon aufgehoben, die Klasse fällt gleich
     preBlurred.delete(pre);
-    showAfterPre(pre);
+    classSoon(pre, 'sf-pre', false);
   }
 
   function clearStalePre() {
     preTimer = null;
+    flushVisual();
     for (const p of preBlurred) { p.classList.remove('sf-pre'); showAfterPre(p); }
     preBlurred.clear();
   }
@@ -747,12 +777,30 @@
     }
   }
 
-  function enqueue(node) {
+  function enqueue(node, covered) {
     if (!active || !node) return;
     // Bilder sofort unscharf stellen (nicht erst im Leerlauf).
     if (node.nodeType === 1 || node.nodeType === 11) markImagesNow(node);
-    pendingRoots.add(node);
+    // covered: Ein Vorfahr wartet schon auf die Prüfung, sein Durchlauf kommt hier ohnehin vorbei.
+    if (!covered) pendingRoots.add(node);
     if (!idleHandle) idleHandle = requestIdle(work);
+  }
+
+  /*
+   * Liegt ein Knoten (oder sein Elternknoten p) unter einem Knoten der Menge set? Beim Laden meldet der Browser
+   * jedes neue Element einzeln. Bis 1.31.4 wurde jedes davon samt allem darunter durchlaufen, verschachtelte
+   * Inhalte also einmal je Vorfahr: gemessen 70.000–150.000 besuchte Knoten auf Seiten mit 10.000–15.000.
+   * memo merkt das Ergebnis je Elternknoten für einen Schub von Meldungen (viele Geschwister, ein Elternteil).
+   * Endet an der Grenze eines Shadow-Bereichs: Die werden getrennt durchlaufen.
+   */
+  function underAny(p, set, memo) {
+    if (!p) return false;
+    let r = memo.get(p);
+    if (r === undefined) {
+      r = set.has(p) || underAny(p.parentNode, set, memo);
+      memo.set(p, r);
+    }
+    return r;
   }
 
   function work(deadline) {
@@ -760,6 +808,14 @@
     if (!active) return;
     const start = performance.now();
     const budget = () => (deadline.didTimeout ? IDLE_BUDGET_MS - (performance.now() - start) : deadline.timeRemaining());
+    if (pendingAttrs.size) {
+      let k = 0;
+      for (const el of pendingAttrs) {
+        pendingAttrs.delete(el);
+        if (el.isConnected && !skipElement(el)) checkElementAttrs(el);
+        if (++k % 64 === 0 && budget() <= 1) break;
+      }
+    }
     // Große Teilbäume werden über einen fortsetzbaren TreeWalker in Häppchen abgearbeitet.
     outer: while (true) {
       if (!activeWalker) {
@@ -778,7 +834,8 @@
       activeWalker = null;
       if (budget() <= 1) break;
     }
-    if (pendingRoots.size || activeWalker) idleHandle = requestIdle(work);
+    flushVisual();
+    if (pendingRoots.size || activeWalker || pendingAttrs.size) idleHandle = requestIdle(work);
     else flushOcr();
     // Lernfilter/Sprachmodell nicht erst nach dem ganzen Textscan: auf Seiten mit Tickern wird der
     // nie fertig. Ein Block, der danach noch ein Schlagwort trifft, wird einfach übersprungen.
@@ -790,10 +847,18 @@
     if (eagerOpen) {
       // Neue Texte prüfen, bevor der Browser sie zeichnet; was nicht ins Zeitbudget passt, läuft
       // normal weiter.
-      const nodes = [];
+      // Was unter einem Element liegt, das in diesem Schub selbst neu ist, sieht dessen Durchlauf mit.
+      const nodes = [], batch = new Set(), memo = new Map();
       for (const r of records) {
-        if (r.type === 'childList') for (const n of r.addedNodes) { if ((n.nodeType === 1 && !isOwn(n)) || n.nodeType === 3) nodes.push(n); }
-        else if (r.type === 'characterData') nodes.push(r.target);
+        if (r.type === 'childList') {
+          if (!r.addedNodes.length) continue;
+          const covered = underAny(r.target, batch, memo);
+          for (const n of r.addedNodes) {
+            if (!((n.nodeType === 1 && !isOwn(n)) || n.nodeType === 3)) continue;
+            if (!covered) nodes.push(n);
+            if (n.nodeType === 1) batch.add(n);
+          }
+        } else if (r.type === 'characterData') nodes.push(r.target);
       }
       if (nodes.length) eagerScan(nodes, eagerBudget());
     }
@@ -813,14 +878,17 @@
   function flushMutations() {
     mutationTimer = null;
     const recs = mutationBuffer.splice(0);
+    const memo = new Map();
     for (const r of recs) {
       if (r.type === 'childList') {
+        if (!r.addedNodes.length) continue;
+        const covered = underAny(r.target, pendingRoots, memo);
         for (const n of r.addedNodes) {
-          if (n.nodeType === 1 && !isOwn(n)) enqueue(n);
-          else if (n.nodeType === 3) enqueue(n);
+          if (n.nodeType === 1 && !isOwn(n)) enqueue(n, covered);
+          else if (n.nodeType === 3) enqueue(n, covered);
         }
       } else if (r.type === 'characterData') {
-        enqueue(r.target);
+        enqueue(r.target, underAny(r.target.parentNode, pendingRoots, memo));
       } else if (r.type === 'attributes') {
         const el = r.target;
         if (r.attributeName === 'style' || r.attributeName === 'poster') {
@@ -831,7 +899,10 @@
           const img = el.tagName === 'IMG' ? el : el.parentElement && el.parentElement.querySelector('img');
           if (img) processImage(img);
         } else {
-          enqueue(el);
+          // alt/title/aria-label geändert: nur dieses Element ansehen, nicht alles darunter neu durchlaufen
+          // (krone.at ändert beim Laden rund 1200 solche Attribute).
+          pendingAttrs.add(el);
+          if (!idleHandle && active) idleHandle = requestIdle(work);
         }
       }
     }
@@ -841,7 +912,11 @@
   }
 
   function isOwn(n) {
-    return !!n.classList && OWN_CLASSES.some((c) => n.classList.contains(c));
+    // Fast alle Elemente der Seite haben keine „sf-…“-Klasse: das Attribut ansehen, ohne erst die Klassenliste
+    // anzulegen (wird für jedes Element der Seite gefragt; gemessen 50 ms je Seitenaufruf).
+    const c = n.getAttribute ? n.getAttribute('class') : null;
+    if (!c || c.indexOf('sf-') === -1) return false;
+    return OWN_CLASSES.some((k) => n.classList.contains(k));
   }
 
   /* ---------------- Text ---------------- */
@@ -859,10 +934,15 @@
       if (skipElement(start)) return null;
       checkElementAttrs(start);
     }
+    // Bearbeitbare Bereiche: Die Eigenschaft isContentEditable sucht bei jedem Element die Vorfahren ab. Ein
+    // bearbeitbarer Bereich beginnt aber immer an einem Element mit dem Attribut (dort wird der ganze Teilbaum
+    // übersprungen); nur im seltenen „designMode“ ist alles ohne Attribut bearbeitbar.
+    const design = document.designMode === 'on';
     return document.createTreeWalker(start, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
         if (n.nodeType === 1) {
-          if (SKIP_TAGS.has(n.tagName.toUpperCase()) || n.isContentEditable || n.dataset.sfHit || n.dataset.sfRevealed || isOwn(n)) {
+          if (SKIP_TAGS.has(n.tagName.toUpperCase()) || ((design || n.hasAttribute('contenteditable')) && n.isContentEditable) ||
+              n.getAttribute('data-sf-hit') || n.getAttribute('data-sf-revealed') || isOwn(n)) {
             return NodeFilter.FILTER_REJECT;
           }
           return NodeFilter.FILTER_ACCEPT;
@@ -879,10 +959,12 @@
 
   function checkText(el, text) {
     if (!el || !text || !matcher) return;
-    if (closestDeep(el, '[data-sf-hit], [data-sf-revealed]')) { endPre(el); return; }
-    if (SKIP_TAGS.has(el.tagName.toUpperCase())) return;
-    const kw = matcher.find(text);
+    // Erst das Schlagwort, dann die Vorfahren: Die allermeisten Texte treffen nichts, und für jeden davon
+    // wurden bis 1.31.4 alle Vorfahren nach einem schon unscharfen Block abgesucht (gemessen 48 ms je
+    // Seitenaufruf). Eine Vorsorge-Unschärfe gibt es nur um Texte mit Treffer; die heben sie hier selbst auf.
+    const kw = SKIP_TAGS.has(el.tagName.toUpperCase()) ? null : matcher.find(text);
     if (!kw) return;
+    if (closestDeep(el, '[data-sf-hit], [data-sf-revealed]')) { endPre(el); return; }
     try { decideText(el, kw); } finally { endPre(el); }
   }
 
@@ -949,8 +1031,12 @@
   function processImage(img) {
     if (!active || img.dataset.sfRevealed) return;
     // Im aufgedeckten Block nachgeladen: gleich mit aufdecken (sonst bliebe es per CSS unscharf).
-    if (closestDeep(img, '[data-sf-revealed]')) { img.dataset.sfRevealed = '1'; return; }
-    if (closestDeep(img, '[data-sf-hit]')) return;
+    // (eine Suche für beides; liegt ein unscharfer Block näher, zählt ein aufgedeckter weiter außen trotzdem)
+    const up = closestDeep(img, '[data-sf-revealed], [data-sf-hit]');
+    if (up) {
+      if (up.dataset.sfRevealed || closestDeep(up, '[data-sf-revealed]')) img.dataset.sfRevealed = '1';
+      return;
+    }
     // Bewusst geöffneter Artikel: Fotos im Artikel gar nicht erst prüfen.
     if (trustedPage && inTrustedArea(findBlock(img))) { img.dataset.sf = 'ok'; return; }
     // Vorauswahl: Bildhinweise (alt, title, aria-label, figcaption) sofort prüfen, noch bevor
@@ -1275,7 +1361,21 @@
 
   /* ---------------- Inhaltsblock finden und ausblenden ---------------- */
 
+  // Ergebnis je Element, gültig bis zum Ende der laufenden Aufgabe (flushVisual leert es): Dieselben Vorfahren
+  // werden für jeden Treffer und jedes Bild erneut gefragt (gemessen: 50–70 % der Aufrufe sind Wiederholungen
+  // innerhalb von 0,3 s, immer mit demselben Ergebnis).
+  const blockOkCache = new Map();
   function blockOk(el) {
+    let ok = blockOkCache.get(el);
+    if (ok === undefined) {
+      if (!blockOkCache.size && !visualQueue.length) queueMicrotask(flushVisual);
+      ok = blockOkNow(el);
+      blockOkCache.set(el, ok);
+    }
+    return ok;
+  }
+
+  function blockOkNow(el) {
     if (!el || el === document.body || el === document.documentElement) return false;
     const tag = el.tagName;
     if (tag === 'MAIN' || tag === 'BODY' || tag === 'HTML') return false;
@@ -2334,11 +2434,11 @@
     if (calmAuto) revertAutoCalm();
 
     if (settings.display === 'hide') {
-      block.classList.add('sf-hidden');
+      classSoon(block, 'sf-hidden', true);
     } else if (settings.display === 'blur') {
       // Nur unscharf, ohne Hinweis auf das Schlagwort und ohne Knöpfe.
       // Gedrückt halten (Ladekreis) zeigt den Inhalt, danach 👍/👎.
-      block.classList.add('sf-blurred');
+      classSoon(block, 'sf-blurred', true);
       block.addEventListener('pointerdown', onBlurDown, true);
       block.addEventListener('click', onBlurClick, true);
     } else {

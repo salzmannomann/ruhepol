@@ -508,6 +508,50 @@ async function main() {
       assert.ok(n < 85, `${n} Layouts`);
     });
 
+    await step('Verschachtelte, einzeln eingehängte Inhalte: jeder Text wird nur einmal geprüft', async () => {
+      await setSettings(sw, { keywords: ['Lawine'], presets: [], display: 'blur', learn: false, ocr: false, semantic: false });
+      const p = await ctx.newPage();
+      await p.goto(srv.base + '/tief.html');
+      await p.waitForTimeout(800);
+      // Aufrufzähler des Browsers (wie in den Entwicklerwerkzeugen): wie oft lief checkText der Erweiterung?
+      const cdp = await ctx.newCDPSession(p);
+      await cdp.send('Profiler.enable');
+      await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+      await p.evaluate(() => window.baue(60, 10)); // 60 Texte, je zehn Ebenen tief
+      await p.waitForTimeout(1500);
+      const { result } = await cdp.send('Profiler.takePreciseCoverage');
+      await cdp.send('Profiler.stopPreciseCoverage');
+      const script = result.find((r) => /^chrome-extension:.*\/content\.js$/.test(r.url));
+      assert.ok(script, 'Aufrufzähler sieht die Erweiterung nicht');
+      const f = script.functions.find((x) => x.functionName === 'checkText');
+      const calls = f ? f.ranges[0].count : 0;
+      await p.close();
+      // Bis 1.31.4 wurde jedes gemeldete Element samt allem darunter durchlaufen: jeder Text einmal je Ebene
+      // (rund 700 Aufrufe). Jetzt einmal je Text.
+      assert.ok(calls >= 60 && calls <= 150, `${calls} Prüfungen für 60 Texte`);
+    });
+
+    await step('Viele Treffer auf einmal: Ruhepol lässt die Seite nicht für jeden Treffer neu berechnen', async () => {
+      let n = Infinity;
+      for (let attempt = 0; attempt < 3 && n >= 60; attempt++) {
+        const p = await ctx.newPage();
+        await p.goto(srv.base + '/tief.html');
+        await p.waitForTimeout(800);
+        const cdp = await ctx.newCDPSession(p);
+        await cdp.send('Performance.enable');
+        const recalcs = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'RecalcStyleCount').value;
+        const before = await recalcs();
+        await p.evaluate(() => window.treffer(120));
+        await p.waitForFunction(() => document.querySelectorAll('#liste .sf-blurred').length === 120, null, { timeout: 10000 });
+        await p.waitForTimeout(300);
+        n = (await recalcs()) - before;
+        await p.close();
+      }
+      // Bis 1.31.4 wurde jeder Teaser sofort unscharf gestellt, und die nächste Größenabfrage erzwang eine
+      // Neuberechnung der Stile: je Treffer eine. Jetzt werden die Änderungen je Arbeitsschritt gebündelt.
+      assert.ok(n < 60, `${n} Stilberechnungen für 120 Treffer`);
+    });
+
     await step('Bedienoberfläche: Knöpfe, Menüpunkte und Fußzeile bleiben sichtbar, Inhalte nicht', async () => {
       await setSettings(sw, { keywords: [], presets: ['krieg', 'terror', 'ki', 'klima', 'unglueck', 'krankheit', 'wirtschaft'], display: 'blur', learn: false, ocr: false });
       const p = await ctx.newPage();
