@@ -85,6 +85,15 @@ Prüfsumme stehen in `tools/HIER-MODELL-ABLEGEN.txt` (liegt jeder ZIP bei).
   Teaser unscharf wurde (Aufblitzen), und die Protokoll-Einträge „spät“.
 - `aufdeckzeit.mjs` – wie lange ein Treffer unscharf bleibt, bis Gegenprüfung oder „gute Nachricht“ ihn wieder
   zeigen (aus dem Protokoll der Seite). Dieselbe Auswertung am Protokoll des Nutzers: Schritte im `verlauf`.
+- `teaser-sammeln.mjs` → `modelle-vergleich.mjs` → `modelle-streuung.mjs`, `modelle-zeit.mjs` – Sprachmodelle
+  vergleichen: frische Teaser so mitschneiden, wie Ruhepol sie der KI vorlegt, Stichprobe von Hand einstufen
+  (`.vergleich/modelle/labels-teaser.js`, nur lokal), alle Modelle dieselben Aufgaben rechnen lassen
+  (Bedeutungs-Filter, Gegenprüfung, Ton; Trennschärfe ohne Schwellen), Unsicherheit der Unterschiede, Rechenzeit
+  im Browser. Modelle liegen in `.vergleich/modelle/<Name>/`. Auch für neue Beispiele/Schwellen des eingebauten
+  Modells brauchbar.
+- `artikel-bereich.mjs` – was auf echten Seiten als „Artikel“ gilt (bewusst geöffnete Artikel): Übersichtsseiten
+  dürfen nie Artikel sein. `freigabe.mjs` – was in freigegebenen Artikeln trotzdem unscharf ist (Artikeltext
+  soll 0 sein, Teaser im Artikel bleiben gefiltert), Stände im Vergleich.
 
 Messungen schwanken (Seiten ändern sich, wenige Treffer je Seite): Stände abwechselnd laden, mehrere
 Durchgänge, Mediane vergleichen, Rauschen im README benennen.
@@ -101,20 +110,26 @@ bewertet) mit Grund, Liste, Text, Entscheidungsverlauf, Seitenausschnitt, Versio
 Zähler je Seite und Tag. Daraus Fehlfälle ableiten, als neutrale Testfälle nachbauen, messen.
 Inhalte daraus nie ins Repo.
 
-## Offene Ideen (Stand 1.31.1)
+## Offene Ideen (Stand 1.31.2)
 
 Erledigt bis 1.30.9 (README): Texterkennung doppelt so schnell (PPM), Schlagwortprüfung, KI-Vorrang für
 wartende Bilder, weniger Neuvermessen; ein Bild braucht ~0,5 s bis scharf. Verworfen: Tesseract-Vorstufe,
 „nur Deutsch“, kleinere Bilder, 3 OCR-Helfer. 1.31.0: Auswertung des ersten Aufdeck-Protokolls („gute
-Nachrichten“ mit Beispielvergleich, Abbildung gehört zur Teaser-Karte, Ausnahmen, Großansicht).
+Nachrichten“ mit Beispielvergleich, Abbildung gehört zur Teaser-Karte, Ausnahmen, Großansicht). 1.31.2:
+neuere Sprachmodelle geprüft und verworfen (Granite R2, Bekko, EmbeddingGemma 300m/2; README), Artikel mit
+Teasern im Artikel gelten als Artikel.
 
-1. **Bedeutungs-Filter neu abstimmen:** Laut Protokoll hält er auf „mittel“ gelegentlich harmlose
-   Kurzmeldungen für belastend (bisher zufällig als „gute Nachricht“ wieder gezeigt). Braucht
-   `test/fixtures/real-headlines.json` (der Nutzer muss die Datei neu schicken, sie liegt nur lokal) und am
-   besten weitere eingestufte Texte aus dem Protokoll.
+1. **Beispiele des Bedeutungs-Filters auffrischen:** Die mitgelieferten echten Teaser
+   (`lib/real-vectors.json`, zwei Seiten, Oktober 2026) helfen an frischen Teasern von 15 Seiten nicht mehr,
+   frisch eingestufte dagegen schon (Trennschärfe 0,951 → 0,965; bei 5 % Fehltreffern 73 → 83 % erkannt). In
+   `.vergleich/modelle/` liegen 520 eingestufte Teaser (nur lokal; geht der Container verloren, neu sammeln und
+   einstufen). Vektoren daraus aufnehmen, Schwellen neu abstimmen, an einer **zweiten**, später gesammelten
+   Stichprobe prüfen. Dabei auch die gelegentlichen Fehltreffer bei harmlosen Kurzmeldungen (Protokoll) ansehen.
 2. **Gute Nachrichten besser erkennen:** Nur etwa ein Drittel der wirklich guten Meldungen wird gezeigt. Das
-   kleine Modell trennt Ton schlecht; mehr Beispiele oder Gemini Nano als Zweitmeinung (nur auf dem Rechner
-   des Nutzers messbar). Immer an `tools/protokoll-ton.mjs` messen: belastende gezeigt muss 0 bleiben.
+   kleine Modell trennt Ton schlecht (0,81 an frischen Teasern); EmbeddingGemma 2 deutlich besser (0,91, mit
+   Vorsatz „task: sentence similarity | query: “), läuft im Browser aber nur mit WebGPU (4 Bit, 174 MB) –
+   als Zweitmeinung nur für Treffer denkbar, nur auf dem Mac des Nutzers messbar (zusammen mit Punkt 4).
+   Immer an `tools/protokoll-ton.mjs` messen: belastende gezeigt muss 0 bleiben.
    Dort auch prüfen, ob die Nano-Änderungen aus 1.31.1 wirken (Urteile merken, Sitzung wiederverwenden):
    Zeit „gegenpruefung“ → „nano“ im Verlauf, vorher Median 7,8 s.
 3. **KI-Treffer erst nach der Ton-Prüfung unscharf?** Derzeit wird ein KI-Treffer unscharf und als gute

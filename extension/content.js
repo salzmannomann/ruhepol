@@ -235,12 +235,43 @@
 
   const LINKED_HEADINGS = 'a h1, a h2, a h3, a h4, h1 a, h2 a, h3 a, h4 a';
   const OVERVIEW_MIN_TEASERS = 5;
+  const ARTICLE_MIN_PARAS = 3;    // so viele lange Absätze nebeneinander sind Fließtext eines Artikels
+  const ARTICLE_PARA_CHARS = 120;
+  const TRUST_AREA_RECHECK_MS = 500;
+  let articleRootAt = -1e9;       // wann der Artikelbereich zuletzt bestimmt wurde
+  let articleRootFinal = false;   // an der fertig geladenen Seite bestimmt
+  let articleHead = null;         // Hauptüberschrift des Artikels
+
+  /**
+   * Fließtext: mehrere lange Absätze im selben Elternelement. Auf Übersichtsseiten hat jeder Teaser höchstens
+   * einen Anreißer-Absatz in seiner eigenen Karte; Absätze in Teaser-Karten, Links und Randspalten zählen nicht.
+   */
+  function hasBodyText(root) {
+    const perParent = new Map();
+    for (const p of root.getElementsByTagName('p')) {
+      if (p.textContent.trim().length < ARTICLE_PARA_CHARS) continue;
+      if (p.closest('a, aside, nav, footer, [role="complementary"]')) continue;
+      const card = p.closest('article, li');
+      if (card && card !== root && root.contains(card) && card.querySelector(LINKED_HEADINGS)) continue;
+      const n = (perParent.get(p.parentElement) || 0) + 1;
+      if (n >= ARTICLE_MIN_PARAS) return true;
+      perParent.set(p.parentElement, n);
+    }
+    return false;
+  }
 
   /** Artikelbereich: Container der Hauptüberschrift (article/main) bzw. Vorfahr mit Fließtext. */
   function trustArea() {
-    if (articleRoot && articleRoot.isConnected) return articleRoot;
+    // Ergebnis behalten; solange die Seite noch lädt (oder kein Artikel gefunden ist), aber höchstens
+    // alle 500 ms neu bestimmen: Vorher entschied der Zufall, ob die Teaser am Artikelende schon geladen waren.
+    const fresh = performance.now() - articleRootAt < TRUST_AREA_RECHECK_MS;
+    if (articleRoot ? articleRoot.isConnected && (articleRootFinal || fresh) : fresh) return articleRoot;
+    articleRootAt = performance.now();
+    articleRootFinal = document.readyState === 'complete';
+    articleRoot = articleHead = null;
     const h1 = [...document.getElementsByTagName('h1')].find((h) => h.textContent.trim().length > 10);
     if (!h1) return null;
+    articleHead = h1;
     let root = h1.closest('article, main, [role="main"]');
     if (!root) {
       for (let cur = h1.parentElement, i = 0; cur && cur !== document.body && i < 6; cur = cur.parentElement, i++) {
@@ -248,7 +279,9 @@
       }
     }
     // Übersichtsseite (viele verlinkte Überschriften, z. B. orf.at mit <h1> im Aufmacher): kein Artikel.
-    if (root && root.querySelectorAll(LINKED_HEADINGS).length >= OVERVIEW_MIN_TEASERS) root = null;
+    // Ein Artikel mit Fließtext bleibt einer, auch wenn in ihm Teaser stehen („Lesen Sie auch“, „Mehr aus
+    // dem Ressort“): nachrichten.at hat davon fünf im <article>, dort galt bis 1.31.1 kein Artikel als geöffnet.
+    if (root && root.querySelectorAll(LINKED_HEADINGS).length >= OVERVIEW_MIN_TEASERS && !hasBodyText(root)) root = null;
     articleRoot = root;
     return root;
   }
@@ -264,10 +297,21 @@
     // im Aufdeck-Protokoll wurde dort die Bildunterschrift eines bewusst geöffneten Artikels unscharf).
     if (!root.contains(block)) return !!block.closest(LIGHTBOX);
     if (block.closest('aside, nav, footer, [role="complementary"]')) return false;
-    // Teaser-Karten im Artikel („Mehr zum Thema“): verlinkte Überschrift
-    if (block !== root && block.matches('article, li, section, div') &&
-        block.querySelector(LINKED_HEADINGS)) return false;
-    return true;
+    return !inArticleTeaser(block, root);
+  }
+
+  /** Teaser im Artikel („Mehr zum Thema“, „Lesen Sie auch“): Karte oder Link mit verlinkter Überschrift. */
+  function inArticleTeaser(block, root) {
+    if (block === root) return false;
+    if (block.matches('article, li, section, div, a') && block.querySelector(LINKED_HEADINGS)) return true;
+    // Überschrift oder Text in einem verlinkten Teaser (<a><h3>…</h3></a>) …
+    // (nicht die Hauptüberschrift selbst, die manche Seiten auf den eigenen Artikel verlinken)
+    const a = block.closest('a');
+    if (a && root.contains(a) && !(articleHead && a.contains(articleHead)) &&
+        (block.matches('h1, h2, h3, h4') || a.querySelector('h1, h2, h3, h4'))) return true;
+    // … oder in einer in den Artikel eingebetteten Teaser-Karte
+    const card = block.parentElement && block.parentElement.closest('article, li');
+    return !!(card && card !== root && root.contains(card) && card.querySelector(LINKED_HEADINGS));
   }
 
   /* ---------------- Start / Einstellungen ---------------- */
@@ -304,8 +348,13 @@
       withTimeout(chrome.runtime.sendMessage({ type: 'isTrusted', url: location.href }), 3000).then((r) => {
         if (!(r && r.trusted) || !active) return;
         trustedPage = true;
-        for (const b of [...hitBlocks]) if (AUTO_WHY.has(b.dataset.sfWhy) && inTrustedArea(b)) { logAuto(b, 'geoeffneter-artikel'); unhide(b); }
-        reportCount();
+        const freeArticle = () => {
+          for (const b of [...hitBlocks]) if (AUTO_WHY.has(b.dataset.sfWhy) && inTrustedArea(b)) { logAuto(b, 'geoeffneter-artikel'); unhide(b); }
+          reportCount();
+        };
+        freeArticle();
+        // Der Artikelbereich steht manchmal erst fest, wenn der Text geladen ist: dann noch einmal nachsehen.
+        if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(freeArticle, TRUST_AREA_RECHECK_MS + 50), { once: true });
       }).catch(() => { /* dann normal filtern */ });
     }
     // Sprachmodell und Bezugstexte schon laden, während die Seite noch aufbaut.

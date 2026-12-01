@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Artikel mit Teasern im Artikel</title>
+<style>body{font-family:sans-serif;padding:16px;max-width:700px} .teaser{border:1px solid #ccc;padding:8px;margin:8px 0} #mehr a{display:block}
+/* langer Artikel (mehrere Bildschirmhöhen), sonst gälte das ganze <article> als ein Block */
+#text p{min-height:420px}</style></head>
+<body>
+  <header><nav><a href="teaser.html">Startseite</a></nav></header>
+  <!-- Aufbau wie bei nachrichten.at: Im <article> stehen neben dem Fließtext fünf verlinkte Überschriften
+       („Lesen Sie auch“ mitten im Text, „Mehr aus dem Ressort“ am Ende). -->
+  <article id="a" class="articleDetail">
+    <h1>Zustellung im Winter: Die Gemeinde zieht Bilanz</h1>
+    <h2 id="intro">Nach dem strengen Winter legt die Gemeinde Zahlen zur Zustellung in den Bergdörfern vor.</h2>
+    <div id="text">
+      <p id="p1">Drei Monate lang waren mehrere Weiler nur zu Fuß erreichbar. Die Zusteller brachten Briefe und Pakete in dieser Zeit mit Rucksack und Schneeschuhen zu den Höfen, berichtet die Gemeinde in ihrer Bilanz.</p>
+      <article id="lies" class="teaser"><div>Lesen Sie auch</div><h3><a href="#lies">Lawine verschüttet Forststraße im Gebirge</a></h3></article>
+      <h2 id="zw">Lawine sperrte die Zufahrt wochenlang</h2>
+      <p id="p2">Anfang Jänner hatte eine Lawine die einzige Zufahrtsstraße auf mehreren hundert Metern verschüttet. Verletzt wurde niemand, die Räumung dauerte wegen der Wetterlage aber bis in den Februar hinein.</p>
+      <h3 id="zw2">„Wir hätten sonst viel länger gebraucht“</h3>
+      <p id="p3">Ohne die Hilfe der Nachbarn wäre das nicht gegangen, sagt eine Zustellerin. Viele hätten ihre Post gesammelt an einem Hof abgeholt und an die anderen Häuser weitergegeben, so sei kaum etwas liegen geblieben.</p>
+      <p id="p4">Für den nächsten Winter will die Gemeinde einen Abholpunkt im Tal einrichten. Dort sollen Sendungen eine Woche lang bereitliegen, wenn die Straße wieder einmal gesperrt werden muss.</p>
+    </div>
+    <div id="mehr"><div>Mehr aus dem Ressort</div>
+      <a id="m1" href="#m1"><h3>Lawine am Pass: Straße wieder gesperrt</h3></a>
+      <a id="m2" href="#m2"><h3>Neuer Spielplatz im Ortszentrum eröffnet</h3></a>
+      <a id="m3" href="#m3"><h3>Wochenmarkt zieht auf den Hauptplatz</h3></a>
+      <a id="m4" href="#m4"><h3>Bücherei verlängert ihre Öffnungszeiten</h3></a>
+    </div>
+  </article>
+</body>
+</html>

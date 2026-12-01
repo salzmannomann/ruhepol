@@ -552,6 +552,45 @@ verlinkten Überschriften als Übersichtsseite und nie als Artikel. Anlass: Nach
 „News“ hielt Ruhepol die orf.at-Startseite für einen Artikel, weil deren Aufmacher als
 Hauptüberschrift (`<h1>`) ausgezeichnet ist, und deckte die Teaser darin auf.
 
+**Artikel mit Teasern im Artikel (1.31.2):** Auf nachrichten.at wurde in einem über den Teaser geöffneten
+Artikel ein Zwischentitel unscharf. Dort stehen im Artikelbereich selbst fünf verlinkte Überschriften
+(„Lesen Sie auch“ mitten im Text, „Mehr aus dem Ressort“ am Ende), der Artikel galt deshalb als
+Übersichtsseite und nichts darin als freigegeben. Dasselbe traf Artikel auf orf.at samt Bundesländern,
+Sport und Help (6–9 verlinkte Überschriften) und diepresse.com (5–11). Dass es oft trotzdem klappte, war
+Zufall: Der Bereich wurde beim ersten Mal bestimmt und behalten – waren die Teaser am Artikelende da noch
+nicht geladen, galt die Seite als Artikel.
+- Ein Bereich mit **Fließtext** bleibt ein Artikel, egal wie viele Teaser in ihm stehen. Fließtext heißt:
+  mindestens drei lange Absätze (ab 120 Zeichen) im selben Elternelement, nicht in einem Link, einer
+  Randspalte oder einer Teaser-Karte. Auf Übersichtsseiten hat jeder Teaser höchstens einen Anreißer in
+  seiner eigenen Karte.
+- Der Bereich wird neu bestimmt, solange die Seite lädt (höchstens alle 0,5 s), und erst an der fertig
+  geladenen Seite behalten.
+- Teaser im Artikel bleiben gefiltert, jetzt auch als bloßer Link mit Überschrift (`<a><h3>…</h3></a>`,
+  so bei „Mehr aus dem Ressort“) und in eingebetteten Karten.
+
+Gemessen mit der Regel allein auf echten Seiten (`tools/artikel-bereich.mjs`: 15 Übersichtsseiten und 45
+davon verlinkte Meldungen von orf.at, OÖN, derStandard, Kurier, Krone, Heute, Presse, Kleine Zeitung):
+
+| | bis 1.31.1 | 1.31.2 |
+|---|---|---|
+| Übersichtsseiten als Artikel erkannt (soll 0 sein) | 0 von 15 | 0 von 15 |
+| Meldungen als Artikel erkannt | 18 von 45 | 32 von 45 |
+
+Die übrigen 13 sind keine Artikel mit Text (Videos, Bildergalerien, Tabellen, Rätsel, Liveticker).
+Gegenprobe an 25 weiteren Übersichtsseiten und 44 dort verlinkten Meldungen (ORF-Bundesländer, Science,
+Help, FM4, MeinBezirk, Puls 24, oe24, Profil, Falter, Futurezone, Vienna.at, NÖN, SN, VOL, TT, Tagesschau,
+Spiegel, Zeit, SZ, NZZ): bei den Übersichten kein Unterschied (zwei gelten alt wie neu als Artikel, weil um
+ihren Aufmacher weniger als fünf verlinkte Überschriften stehen – Startseiten werden aber ohnehin nie
+freigegeben), Meldungen als Artikel erkannt 22 → 30. Weiter nicht erkannt werden Artikel mit vielen
+Teasern, deren Text nicht als lange Absätze nebeneinander steht (z. B. NÖN).
+
+Und mit der Erweiterung (`tools/freigabe.mjs`, 12 Artikel von nachrichten.at, orf.at, vier ORF-Unterseiten
+und diepresse.com, je Stand erst direkt und dann wie über den Teaser geöffnet): Direkt geöffnet waren 26
+Stellen im Artikeltext unscharf. Über den Teaser geöffnet blieben mit 1.31.1 davon 9 unscharf (ein ganzer
+Presse-Artikel), mit 1.31.2 keine; 5 Teaser in den Artikeln blieben gefiltert (vorher 2, weil der Rest
+zufällig mit freigegeben war). Testseite `test/site/artikel5.html` (Aufbau wie nachrichten.at), mit dem
+alten Stand bleiben dort Zwischentitel und Absatz trotz Freigabe unscharf.
+
 ### „Einer Sache nachtrauern“ ist keine Trauer (1.30.9)
 
 In einem Sportbericht stand sinngemäß „Der Trainer trauerte dem verpassten Sieg nach“, und der Absatz
@@ -878,6 +917,64 @@ hergibt, und geprüft wird mit dem Ersatzmodell (`test/nano.mjs`):
   dem letzten Urteil sichtbar.
 
 Wie viel das auf dem Rechner mit Gemini Nano bringt, zeigt das nächste Protokoll (Schritt „nano“).
+
+### Neuere Sprachmodelle geprüft (Dezember 2026, verworfen)
+
+Das eingebaute Sprachmodell (`multilingual-e5-small`, 2023, 118 MB) gegen vier neuere, die im Browser
+laufen können: Granite Embedding 97m multilingual R2 (IBM, April 2026), Bekko v1 a25m, EmbeddingGemma 300m
+(Google, 2025) und EmbeddingGemma 2 (Oktober 2026).
+
+**Daten.** 1425 frische Teaser von 15 Seiten (orf.at, derStandard, Kurier, Krone, Heute, OÖN, Presse,
+Kleine Zeitung …), mitgeschnitten genau so, wie Ruhepol sie dem Sprachmodell vorlegt
+(`tools/teaser-sammeln.mjs`). Eine Zufallsstichprobe von 600 von Hand eingestuft, ohne die Entscheidung
+des eingebauten Modells zu sehen: 103 belastend, 417 unbedenklich, 80 Grenzfälle (nicht gewertet). Dazu
+145 weitere Schlagwort-Treffer (harmlos / belastend / gute Nachricht) und die 237 eingestuften Texte aus
+dem Aufdeck-Protokoll. Texte und Einstufung liegen nur lokal (`.vergleich/modelle/`).
+
+**Aufgaben** wie in der Erweiterung, mit denselben Themenbeschreibungen, neutralen Texten und Beispielen,
+aber ohne Schwellen: gemessen wird die Trennschärfe (Anteil der Paare aus beiden Klassen, die das Modell
+richtig reiht; 1,0 = perfekt, 0,5 = Zufall), `tools/modelle-vergleich.mjs`. ✔/✘: Der Unterschied zum
+eingebauten Modell ist sicher (90-%-Bereich aus 2000 Neuziehungen der Texte ganz über/unter 0,
+`tools/modelle-streuung.mjs`).
+
+| | e5 (eingebaut) | Granite R2 | Bekko | EmbeddingGemma 300m | EmbeddingGemma 2 |
+|---|---|---|---|---|---|
+| Größe | 118 MB | 98 MB | 199 MB | 197 MB (4 Bit), 309 MB (8 Bit) | 174 MB (4 Bit), 314 MB (8 Bit) |
+| Bedeutungs-Filter (103 belastend / 417 unbedenklich) | 0,956 | 0,936 ✘ | 0,945 | 0,957 | 0,958 / 0,968 |
+| … davon erkannt bei 5 % Fehltreffern | 71 % | 71 % | 70 % | 79 % | 80 % / 84 % |
+| … mit frisch eingestuften Teasern als Beispielen | 0,965 | 0,949 ✘ | 0,980 ✔ | 0,971 | 0,977 / 0,980 ✔ |
+| Gegenprüfung, frische Treffer (46 harmlos / 128 echt) | 0,702 | 0,686 | 0,688 | 0,718 | 0,694 / 0,772 ✔ |
+| Gegenprüfung, Protokoll (71 / 43) | 0,790 | 0,848 | 0,733 | 0,930 ✔ | 0,782 / 0,903 ✔ |
+| Ton, frisch (27 gute / 164 belastende) | 0,810 | 0,699 ✘ | 0,847 | 0,834 | 0,857 / 0,908 ✔ |
+| Ton, Protokoll (31 / 43) | 0,818 | 0,769 | 0,906 ✔ | 0,935 ✔ | 0,964 ✔ / 0,979 ✔ |
+| Rechenzeit je Text in Node (4 Kerne) | 5 ms | 6 ms | 10 ms | 45 ms | 50 ms |
+| … im Browser wie in der Erweiterung, 1 / 4 Threads | 70 / 36 ms | 87 / 46 ms | 179 / 60 ms | 579 / 571 ms (8 Bit) | läuft nicht |
+
+EmbeddingGemma 2: erster Wert mit dem Vorsatz „classification“, zweiter mit „sentence similarity“ (beide
+4 Bit). Ton = Themen-Paare und Beispielvergleich zusammen.
+
+- **Granite R2** (gleiche Größe, fast gleich schnell): beim Bedeutungs-Filter und beim Ton sicher
+  schlechter. Verworfen.
+- **Bekko:** nur mit echten Teasern als Beispielen und beim Ton im Protokoll besser, sonst gleich oder
+  schlechter; doppelte Rechenzeit, 199 MB. Verworfen.
+- **EmbeddingGemma 2** trennt am besten, mit dem Vorsatz „sentence similarity“ in jeder Aufgabe, am
+  deutlichsten beim Ton (+0,10 / +0,16) und bei der Gegenprüfung (+0,07 / +0,11). Es rechnet aber zehnmal so
+  lang, und im Browser laufen die kompakten Fassungen ohne Grafikkarte gar nicht: Der WebAssembly-Rechenkern
+  kennt eine Rechenart des Modells nicht (`GatherBlockQuantized`), weder 4 noch 8 Bit. Bleibt nur WebGPU.
+- **EmbeddingGemma 300m** läuft in 8 Bit (309 MB), braucht aber 0,6 s je Text (achtmal e5), und sicher
+  besser ist es nur an den Protokoll-Texten.
+
+**Ergebnis:** Das eingebaute Modell bleibt. Für alle Teaser einer Seite ist keines der neueren Modelle
+besser, ohne deutlich langsamer zu sein. Offen bleibt EmbeddingGemma 2 als Zweitmeinung nur für Treffer
+(Ton und Gegenprüfung, wenige Texte je Seite) – das geht nur mit WebGPU und ist nur auf dem Rechner des
+Nutzers messbar.
+
+**Nebenbefund:** Die mitgelieferten Vektoren echter Teaser (`lib/real-vectors.json`, orf.at und
+derStandard vom 3. Oktober 2026) helfen bei den frischen Teasern von 15 Seiten nicht (0,951 mit, 0,956
+ohne; Unterschied −0,006, Bereich −0,014 … +0,001). Frisch eingestufte Teaser als Beispiele helfen dagegen
+(0,965, sicher besser als die mitgelieferten: +0,015, Bereich +0,003 … +0,026; bei 5 % Fehltreffern 83 %
+statt 73 % erkannt; jeder Teaser sah dabei alle anderen, nicht sich selbst). Die Beispiele sollten also
+aktuell sein und mehr Seiten abdecken – ein möglicher nächster Schritt mit dem eingebauten Modell.
 
 ### Gesamtvergleich der Geschwindigkeit (1.30.2)
 
@@ -1349,6 +1446,10 @@ VERS=1.21.0,aktuell node tools/vergleich.mjs <Seiten>   # Gesamtvergleich auf ec
 VERS=1.21.0,aktuell node tools/profil.mjs <Seiten>      # Rechenzeit im Hauptthread (Profiler)
 node tools/bilder-sammeln.mjs <Seiten>                   # echte Bilder samt OCR-Text → .vergleich/bilder/
 node tools/bilder-vorstufe.mjs deu+eng                  # Tesseract-Zeiten je Bild; Auswertung: tools/vorstufe-auswerten.js
+node tools/teaser-sammeln.mjs <Seiten>                   # frische Teaser, wie Ruhepol sie der KI vorlegt → .vergleich/modelle/
+node tools/modelle-vergleich.mjs e5 granite …            # Sprachmodelle an denselben Aufgaben vergleichen (+ modelle-streuung, modelle-zeit)
+node tools/artikel-bereich.mjs <Übersichtsseiten>        # was als „Artikel“ gilt (bewusst geöffnete Artikel), alte/neue Regel
+VERS=1.31.1,aktuell node tools/freigabe.mjs <Artikel>   # was in freigegebenen Artikeln trotzdem unscharf ist
 ```
 
 Arbeitsregeln für Claude-Sitzungen stehen in `CLAUDE.md`.

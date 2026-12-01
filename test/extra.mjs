@@ -347,6 +347,27 @@ async function main() {
       await p.close();
     });
 
+    await step('Geöffneter Artikel mit Teasern im Artikel (wie nachrichten.at): Text und Zwischentitel lesbar, Teaser gefiltert', async () => {
+      // Fünf verlinkte Überschriften im <article> („Lesen Sie auch“, „Mehr aus dem Ressort“): Bis 1.31.1 galt die
+      // Seite deshalb als Übersicht, und Zwischentitel und Absätze wurden trotz Freigabe unscharf.
+      await sw.evaluate((u) => trustLink(u), srv.base + '/artikel5.html');
+      const p = await ctx.newPage();
+      await p.goto(srv.base + '/artikel5.html');
+      await p.waitForFunction(() => document.querySelector('#m1').closest('.sf-blurred') && document.querySelector('#lies').closest('.sf-blurred'), null, { timeout: 10000 });
+      await p.waitForTimeout(1500);
+      const blurred = await p.evaluate(() => Object.fromEntries(['zw', 'p2', 'm1', 'lies', 'm2'].map((id) => [id, !!document.getElementById(id).closest('.sf-blurred')])));
+      assert.deepEqual(blurred, { zw: false, p2: false, m1: true, lies: true, m2: false });
+      await p.close();
+      await sw.evaluate(() => chrome.storage.session.remove('trust'));
+    });
+
+    await step('Derselbe Artikel direkt geöffnet: Treffer im Text bleiben unscharf', async () => {
+      const p = await ctx.newPage();
+      await p.goto(srv.base + '/artikel5.html');
+      await p.waitForFunction(() => ['zw', 'p2', 'm1', 'lies'].every((id) => document.getElementById(id).closest('.sf-blurred')), null, { timeout: 10000 });
+      await p.close();
+    });
+
     await step('Startseite über „News“-Link geöffnet: Teaser bleiben gefiltert (kein „bewusst geöffneter Artikel“)', async () => {
       const p = await ctx.newPage();
       await p.goto(srv.base + '/start.html');
