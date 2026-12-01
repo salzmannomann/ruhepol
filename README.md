@@ -969,12 +969,24 @@ besser, ohne deutlich langsamer zu sein. Offen bleibt EmbeddingGemma 2 als Zweit
 (Ton und Gegenprüfung, wenige Texte je Seite) – das geht nur mit WebGPU und ist nur auf dem Rechner des
 Nutzers messbar.
 
-**Nebenbefund:** Die mitgelieferten Vektoren echter Teaser (`lib/real-vectors.json`, orf.at und
-derStandard vom 3. Oktober 2026) helfen bei den frischen Teasern von 15 Seiten nicht (0,951 mit, 0,956
-ohne; Unterschied −0,006, Bereich −0,014 … +0,001). Frisch eingestufte Teaser als Beispiele helfen dagegen
-(0,965, sicher besser als die mitgelieferten: +0,015, Bereich +0,003 … +0,026; bei 5 % Fehltreffern 83 %
-statt 73 % erkannt; jeder Teaser sah dabei alle anderen, nicht sich selbst). Die Beispiele sollten also
-aktuell sein und mehr Seiten abdecken – ein möglicher nächster Schritt mit dem eingebauten Modell.
+**Nebenbefund: Echte Teaser als Beispiele helfen nur am selben Tag.** Die mitgelieferten Vektoren echter
+Teaser (`lib/real-vectors.json`, orf.at und derStandard vom 3. Oktober 2026) bringen an den frischen
+Teasern nichts mehr, frisch eingestufte dagegen scheinbar viel. Nachgerechnet mit dem eingebauten Modell
+(`tools/beispiele-alter.mjs`; Trennschärfe · erkannt bei 5 % Fehltreffern):
+
+| Beispiele | alle Seiten (103 / 417) | nur orf.at und derStandard (30 / 138) | andere Zeitungen (73 / 279) |
+|---|---|---|---|
+| nur die eingebauten, selbst geschriebenen | 0,956 · 73 % | 0,945 · 67 % | 0,966 · 78 % |
+| + mitgelieferte echte (Oktober) | 0,947 · 69 % | 0,945 · 73 % | 0,958 · 77 % |
+| + frisch eingestufte, alle anderen Teaser | 0,966 · 80 % | 0,968 · 73 % | 0,969 · 85 % |
+| + frisch eingestufte, nur andere Zeitungen | 0,958 · 74 % | 0,950 · 63 % | 0,965 · 78 % |
+
+Die Oktober-Beispiele helfen auch auf ihren eigenen Seiten nicht mehr – es liegt also am Alter, nicht an
+der Auswahl der Seiten. Und der Gewinn der frischen Beispiele verschwindet fast ganz, sobald ein Teaser
+keine Beispiele derselben Zeitung sehen darf: Er kam daher, dass dieselben Meldungen am selben Tag
+mehrfach auf einer Seite stehen (Startseite, Rubrik, „Meistgelesen“). Für Meldungen von morgen ist davon
+nichts zu erwarten. **Verworfen:** Beispiele auffrischen. Was sich im Alltag anpasst, ist der Lernfilter
+(eigene Bewertungen).
 
 ### Gesamtvergleich der Geschwindigkeit (1.30.2)
 
@@ -1448,6 +1460,7 @@ node tools/bilder-sammeln.mjs <Seiten>                   # echte Bilder samt OCR
 node tools/bilder-vorstufe.mjs deu+eng                  # Tesseract-Zeiten je Bild; Auswertung: tools/vorstufe-auswerten.js
 node tools/teaser-sammeln.mjs <Seiten>                   # frische Teaser, wie Ruhepol sie der KI vorlegt → .vergleich/modelle/
 node tools/modelle-vergleich.mjs e5 granite …            # Sprachmodelle an denselben Aufgaben vergleichen (+ modelle-streuung, modelle-zeit)
+node tools/beispiele-alter.mjs                           # helfen echte Teaser als Beispiele über den Tag hinaus?
 node tools/artikel-bereich.mjs <Übersichtsseiten>        # was als „Artikel“ gilt (bewusst geöffnete Artikel), alte/neue Regel
 VERS=1.31.1,aktuell node tools/freigabe.mjs <Artikel>   # was in freigegebenen Artikeln trotzdem unscharf ist
 ```

@@ -89,8 +89,8 @@ Prüfsumme stehen in `tools/HIER-MODELL-ABLEGEN.txt` (liegt jeder ZIP bei).
   vergleichen: frische Teaser so mitschneiden, wie Ruhepol sie der KI vorlegt, Stichprobe von Hand einstufen
   (`.vergleich/modelle/labels-teaser.js`, nur lokal), alle Modelle dieselben Aufgaben rechnen lassen
   (Bedeutungs-Filter, Gegenprüfung, Ton; Trennschärfe ohne Schwellen), Unsicherheit der Unterschiede, Rechenzeit
-  im Browser. Modelle liegen in `.vergleich/modelle/<Name>/`. Auch für neue Beispiele/Schwellen des eingebauten
-  Modells brauchbar.
+  im Browser. Modelle liegen in `.vergleich/modelle/<Name>/`. `beispiele-alter.mjs` – ob echte Teaser als
+  Beispiele über den Tag hinaus helfen (nein).
 - `artikel-bereich.mjs` – was auf echten Seiten als „Artikel“ gilt (bewusst geöffnete Artikel): Übersichtsseiten
   dürfen nie Artikel sein. `freigabe.mjs` – was in freigegebenen Artikeln trotzdem unscharf ist (Artikeltext
   soll 0 sein, Teaser im Artikel bleiben gefiltert), Stände im Vergleich.
@@ -116,15 +116,14 @@ Erledigt bis 1.30.9 (README): Texterkennung doppelt so schnell (PPM), Schlagwort
 wartende Bilder, weniger Neuvermessen; ein Bild braucht ~0,5 s bis scharf. Verworfen: Tesseract-Vorstufe,
 „nur Deutsch“, kleinere Bilder, 3 OCR-Helfer. 1.31.0: Auswertung des ersten Aufdeck-Protokolls („gute
 Nachrichten“ mit Beispielvergleich, Abbildung gehört zur Teaser-Karte, Ausnahmen, Großansicht). 1.31.2:
-neuere Sprachmodelle geprüft und verworfen (Granite R2, Bekko, EmbeddingGemma 300m/2; README), Artikel mit
-Teasern im Artikel gelten als Artikel.
+neuere Sprachmodelle geprüft und verworfen (Granite R2, Bekko, EmbeddingGemma 300m/2; README), ebenso das
+Auffrischen der Beispiel-Teaser; Artikel mit Teasern im Artikel gelten als Artikel.
 
-1. **Beispiele des Bedeutungs-Filters auffrischen:** Die mitgelieferten echten Teaser
-   (`lib/real-vectors.json`, zwei Seiten, Oktober 2026) helfen an frischen Teasern von 15 Seiten nicht mehr,
-   frisch eingestufte dagegen schon (Trennschärfe 0,951 → 0,965; bei 5 % Fehltreffern 73 → 83 % erkannt). In
-   `.vergleich/modelle/` liegen 520 eingestufte Teaser (nur lokal; geht der Container verloren, neu sammeln und
-   einstufen). Vektoren daraus aufnehmen, Schwellen neu abstimmen, an einer **zweiten**, später gesammelten
-   Stichprobe prüfen. Dabei auch die gelegentlichen Fehltreffer bei harmlosen Kurzmeldungen (Protokoll) ansehen.
+1. **Bedeutungs-Filter:** Echte Teaser als Beispiele aufzufrischen ist verworfen (README, „Nebenbefund“:
+   Der Gewinn frischer Beispiele kam von Meldungen, die am selben Tag mehrfach auf derselben Seite stehen; die
+   mitgelieferten vom Oktober helfen schon nicht mehr; `tools/beispiele-alter.mjs`). Offen bleibt: Laut
+   Protokoll hält der Filter auf „mittel“ gelegentlich harmlose Kurzmeldungen für belastend – am nächsten
+   Protokoll ansehen. In `.vergleich/modelle/` liegen 520 eingestufte Teaser vom 1.12.2026 (nur lokal).
 2. **Gute Nachrichten besser erkennen:** Nur etwa ein Drittel der wirklich guten Meldungen wird gezeigt. Das
    kleine Modell trennt Ton schlecht (0,81 an frischen Teasern); EmbeddingGemma 2 deutlich besser (0,91, mit
    Vorsatz „task: sentence similarity | query: “), läuft im Browser aber nur mit WebGPU (4 Bit, 174 MB) –
