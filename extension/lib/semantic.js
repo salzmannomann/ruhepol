@@ -131,12 +131,24 @@
     'Xenova/multilingual-e5-small': { vorsichtig: 0.03, mittel: 0.02, stark: 0.012 },
     'test/tiny': { vorsichtig: 0.3, mittel: 0.2, stark: 0.1 },
   };
+  /*
+   * Zweite Bedingung seit 1.31: Vergleich mit Beispielen (lib/examples.js). Der Abstand gut − schlecht
+   * der Themen-Paare allein trennt echte Meldungen nicht (Aufdeck-Protokoll, 237 verschiedene als
+   * „gute Nachricht“ gezeigte Texte: belastende im Median 0,025, wirklich gute 0,026). Die Meldung muss
+   * zusätzlich den guten Beispielen (GOOD_NEWS) um min näher liegen als den belastenden (BAD), jeweils
+   * Mittel der k nächsten. Schwellen an der ersten Hälfte des Protokolls eingestellt, an der zweiten
+   * und an 96 echten belastenden Teasern (real-vectors.json) geprüft: siehe README.
+   */
+  const TONE_KNN = {
+    'Xenova/multilingual-e5-small': { k: 2, min: { vorsichtig: 0.013, mittel: 0.009, stark: 0.007 } },
+  };
 
   /**
    * Ton eines Textes. pairs = [{topic, pos (Vektor|null), neg (Vektor)}].
-   * Liefert {positive, topic, diff}.
+   * ex = {good: [Vektoren], bad: [Vektoren]} (Beispiele; nur für Modelle mit TONE_KNN).
+   * Liefert {positive, topic, diff, knn}.
    */
-  function tone(vec, pairs, modelId, level) {
+  function tone(vec, pairs, modelId, level, ex) {
     let best = null, bestSim = -Infinity;
     for (const p of pairs) {
       const m = Math.max(p.pos ? cosine(vec, p.pos) : -1, cosine(vec, p.neg));
@@ -147,7 +159,15 @@
     const diff = cosine(vec, best.pos) - cosine(vec, best.neg);
     const margins = TONE_MARGIN[modelId] || TONE_MARGIN[DEFAULT_MODEL];
     const lv = LEVELS.includes(level) ? level : 'mittel';
-    return { positive: diff >= margins[lv], topic: best.topic, diff: round(diff) };
+    let positive = diff >= margins[lv];
+    const res = { positive, topic: best.topic, diff: round(diff) };
+    const kc = TONE_KNN[modelId];
+    if (kc && ex && ex.good && ex.good.length && ex.bad && ex.bad.length) {
+      const knn = topK(vec, ex.good, kc.k) - topK(vec, ex.bad, kc.k);
+      res.knn = Math.round(knn * 1e4) / 1e4;
+      res.positive = positive && knn >= kc.min[lv];
+    }
+    return res;
   }
 
   function modelConfig(id) {
@@ -307,7 +327,7 @@
     return typeof atob === 'function' ? atob(str) : Buffer.from(str, 'base64').toString('binary');
   }
 
-  const api = { DEFAULT_MODEL, MODELS, LEVELS, NEUTRAL, TONE, modelConfig, cosine, topK, maxSim, decide, tone, pack, unpack, packScaled, unpackScaled, cleanText };
+  const api = { DEFAULT_MODEL, MODELS, LEVELS, NEUTRAL, TONE, TONE_KNN, modelConfig, cosine, topK, maxSim, decide, tone, pack, unpack, packScaled, unpackScaled, cleanText };
   root.SFSemantic = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

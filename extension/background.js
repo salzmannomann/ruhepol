@@ -884,9 +884,24 @@ function toneScore(texts) {
       pos: SFSemantic.TONE[k][0] ? posVecs[pi++] : null,
       neg: negVecs[i],
     }));
-    const vecs = await embedTexts(model, texts.map((t) => String(t).slice(0, 600)));
-    return { ok: true, results: vecs.map((v) => SFSemantic.tone(v, pairs, model, settings.positiveLevel)) };
+    const ex = await toneExamples(model);
+    // Bereinigt wie beim Bedeutungs-Filter (Postingzähler, Videolängen, Bildnachweise): Bis 1.30.9
+    // ging der rohe Text ans Modell, und eine vorangestellte Videolänge („1:02 …“) konnte den Ton
+    // umdrehen. Derselbe Text liegt meist schon vom Bedeutungs-Filter im Zwischenspeicher.
+    const vecs = await embedTexts(model, texts.map((t) => SFSemantic.cleanText(String(t).slice(0, 600)) || String(t).slice(0, 600)));
+    return { ok: true, results: vecs.map((v) => SFSemantic.tone(v, pairs, model, settings.positiveLevel, ex)) };
   }).catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
+}
+
+/** Beispiele für gute und belastende Meldungen als Vektoren (nur für Modelle mit TONE_KNN). */
+let toneRef = null;
+async function toneExamples(model) {
+  if (!SFSemantic.TONE_KNN[model]) return null;
+  if (toneRef && toneRef.model === model) return toneRef;
+  const flat = (o) => Object.values(o).reduce((a, b) => a.concat(b), []);
+  const ref = { model, good: await embedTexts(model, flat(SFExamples.GOOD_NEWS)), bad: await embedTexts(model, flat(SFExamples.BAD)) };
+  toneRef = ref;
+  return ref;
 }
 
 async function semStatus() {

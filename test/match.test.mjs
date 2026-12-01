@@ -490,7 +490,8 @@ test('Text vorbereiten in einem Durchgang: gleiches Ergebnis wie die frühere Fa
   // Tempo: typische Teaser-Texte (ohne Speicher gemessen, jeder Text neu)
   const texts = [];
   for (let i = 0; i < 3000; i++) texts.push(`Gemeinderat ${i} beschließt Ausbau – Bürgermeisterin: „Öffi-Netz wird größer“, Kosten ${i * 7} Mio. Euro`);
-  const time = (f) => { f(); const t = performance.now(); for (let r = 0; r < 5; r++) f(); return performance.now() - t; };
+  // Bester von mehreren Durchgängen: Ein ausgelasteter Rechner bremst sonst zufällig eine der beiden Seiten.
+  const time = (f) => { f(); let best = Infinity; for (let r = 0; r < 7; r++) { const t = performance.now(); f(); best = Math.min(best, performance.now() - t); } return best; };
   const slow = time(() => { for (const s of texts) M._slow.tokenizeJoins(s); });
   const fast = time(() => { for (const s of texts) M.tokenize(s); });
   assert.ok(fast * 1.5 < slow, `neu ${fast.toFixed(1)} ms, früher ${slow.toFixed(1)} ms`);
@@ -509,4 +510,60 @@ test('Vorschlagslisten: „einer Sache nachtrauern“ ist kein Trauer-Treffer, �
   assert.ok(m.find('Trauer um verstorbenen Bürgermeister'));
   assert.ok(m.find('Ganz Österreich trauert. Danach kam die Mannschaft nach'));
   assert.ok(m.find('Er trauerte seiner verstorbenen Frau nach.')); // „verstorben“ trifft
+});
+
+test('Ton mit Beispielen: gute Nachricht nur, wenn sie auch den guten Beispielen näher liegt', () => {
+  const E5 = 'Xenova/multilingual-e5-small';
+  const krieg = { topic: 'krieg', pos: norm([1, 0, 0, 0]), neg: norm([0, 1, 0, 0]) };
+  const ex = { good: [norm([0.8, 0, 0.6, 0]), norm([0.7, 0, 0.7, 0])], bad: [norm([0.8, 0, 0, 0.6]), norm([0.7, 0, 0, 0.7])] };
+  // Themen-Paar sagt bei beiden „positiv“ (bis 1.30.9 reichte das) …
+  const nearGood = norm([0.8, 0.1, 0.5, 0.1]), nearBad = norm([0.8, 0.1, 0.1, 0.5]);
+  assert.equal(SEM.tone(nearGood, [krieg], E5, 'mittel').positive, true);
+  assert.equal(SEM.tone(nearBad, [krieg], E5, 'mittel').positive, true);
+  // … mit Beispielen nur der Text, der den guten Beispielen näher liegt als den belastenden.
+  const g = SEM.tone(nearGood, [krieg], E5, 'mittel', ex), b = SEM.tone(nearBad, [krieg], E5, 'mittel', ex);
+  assert.equal(g.positive, true);
+  assert.ok(g.knn > 0.009);
+  assert.equal(b.positive, false);
+  assert.ok(b.knn < 0);
+  // Beispiele allein genügen nicht: Das Themen-Paar muss ebenfalls positiv sein.
+  assert.equal(SEM.tone(norm([0.1, 0.8, 0.5, 0]), [krieg], E5, 'mittel', ex).positive, false);
+  // Testmodell ohne Beispielvergleich: unverändert
+  assert.equal(SEM.tone(norm([0.9, 0.2, 0, 0]), [krieg], 'test/tiny', 'mittel', ex).positive, true);
+});
+
+test('Nie automatisch aufdecken: Tod, Tötung, Folter auch in Zusammensetzungen', () => {
+  const P = require('../extension/lib/presets.js');
+  const never = compile(P.termsFor(['tod', 'missbrauch']).concat(P.NEVER_GOOD));
+  for (const t of ['Frauenleiche am Seeufer entdeckt', 'Toter in Wohnung: Polizei ermittelt', 'Spaziergänger findet toten Mann',
+    'Unfalltod des Sportlers: Verfahren beendet', 'Junge Witwe erzählt', 'Mordalarm in der Stadt', 'Zahl der getöteten Zivilisten steigt',
+    'Zwei Verkehrstote am Wochenende', 'Häftling gefoltert', 'Mann erschossen', 'Hund misshandelt']) {
+    assert.ok(never.find(t), t);
+  }
+  for (const t of ['Totalsperre auf der Autobahn', 'Neue Methode gegen Schmerzen', 'Quoten steigen deutlich', 'Motor überhitzt',
+    'Gleiches Geld für gleiche Arbeit', 'Im Vergleich zum Vorjahr leichter Anstieg', 'Verbotenes Feuerwerk',
+    'Waffenstillstand hält', 'Alle Bergleute lebend gerettet']) {
+    assert.equal(never.find(t), null, t);
+  }
+  // Beispiele für gute Nachrichten nennen selbst nichts davon (sie könnten sonst nie gezeigt werden).
+  const E = require('../extension/lib/examples.js');
+  for (const [topic, list] of Object.entries(E.GOOD_NEWS)) {
+    assert.ok(list.length >= 8, topic);
+    for (const t of list) assert.equal(never.find(t), null, t);
+  }
+  // Jedes Thema mit guter Seite hat Beispiele (Verkehr steckt bei Unglück).
+  for (const [topic, [pos]] of Object.entries(SEM.TONE)) if (pos && topic !== 'verkehr') assert.ok(E.GOOD_NEWS[topic], topic);
+});
+
+test('Vorschlagslisten: Zusammensetzungen ohne Unglück treffen nicht (Zeichnung, Versicherung, Spital, Schutzbau)', () => {
+  const P = require('../extension/lib/presets.js');
+  const m = compile(P.termsFor(P.ALL_IDS), { allow: P.ALLOW, allowRe: P.ALLOW_RE });
+  for (const t of ['Explosionszeichnung der Pumpe', 'Garantie deckt auch einen Unfallschaden ab', 'Versicherung gegen Unfallschäden und Diebstahl',
+    'Eingang des Unfallkrankenhauses', 'Allgemeine Unfallversicherungsanstalt', 'Trainer will nicht von Formkrise sprechen',
+    'Neuer Hochwasserschutz entlang des Bachs', 'inflationsbereinigt mehr Budget', 'Seit Jahren unfallfrei unterwegs']) {
+    assert.equal(m.find(t), null, t);
+  }
+  for (const t of ['Schwerer Unfall auf der Autobahn', 'Explosion in Fabrik', 'Hochwasser überflutet Ortschaft', 'Regierungskrise spitzt sich zu']) {
+    assert.ok(m.find(t), t);
+  }
 });

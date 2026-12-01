@@ -56,6 +56,11 @@ npm run setup     # vendor/: tesseract, transformers.js, Sprachdaten, Sprachmode
 npm test
 ```
 
+Playwright ist auf die Version festgelegt, zu der der vorinstallierte Browser passt (1.63.0 ↔
+`/opt/pw-browsers/chromium-1243`, Chrome 158). Meldet Playwright „Executable doesn't exist“, die zum
+vorhandenen Ordner passende Version einsetzen (`browsers.json` in `playwright-core`), nicht den Browser
+nachladen.
+
 Das Modell `multilingual-e5-small` (quantisiert) wird vom Nutzer selbst in den Ordner gelegt; Link und
 Prüfsumme stehen in `tools/HIER-MODELL-ABLEGEN.txt` (liegt jeder ZIP bei).
 
@@ -73,11 +78,20 @@ Prüfsumme stehen in `tools/HIER-MODELL-ABLEGEN.txt` (liegt jeder ZIP bei).
   Zeit je Bild (voll, nur Seitenaufteilung, nur Übergabe), gelesene Wörter, Regeln für eine Vorstufe.
 - `bilder-nachlesen.mjs` → `nachlesen-auswerten.js` – Deutsch lesen, unsichere Zeilen mit Englisch nachlesen.
 - `vergleich.mjs` mit `KI=0`: Bildzeiten ohne Wartezeit auf die KI.
+- `protokoll-ton.mjs <Protokoll.json>` – rechnet mit der Erweiterung nach, welche der im Protokoll als „gute
+  Nachricht“ gezeigten Texte der aktuelle Stand wieder zeigen würde. Mit eigener Einstufung in
+  `.vergleich/protokoll/labels.js` (B/G/N/H, nur lokal) je Klasse. Jede Änderung am Ton daran messen.
+- `spaet.mjs` – zählt auf echten Seiten beim Wiederbesuch, wie oft ein Bild sichtbar scharf war, bevor sein
+  Teaser unscharf wurde (Aufblitzen), und die Protokoll-Einträge „spät“.
 
 Messungen schwanken (Seiten ändern sich, wenige Treffer je Seite): Stände abwechselnd laden, mehrere
 Durchgänge, Mediane vergleichen, Rauschen im README benennen.
 
 ## Aufdeck-Protokoll
+
+Vorgehen wie bei 1.31.0 (README, „Auswertung des Aufdeck-Protokolls“): Einträge nach Art und Grund zählen,
+„automatisch“ gezeigte Texte von Hand einstufen (zeigt die KI Belastendes?), „spät“ auf echten Seiten
+nachstellen (`tools/spaet.mjs`), von Hand Aufgedecktes auf Fehltreffer der Listen durchsehen.
 
 Der Nutzer kann unter Einstellungen → Erweitert ein Protokoll exportieren (`ruhepol-protokoll-*.json`) und
 im Chat anhängen. Es enthält Einträge (aufgedeckt, automatisch, spät unscharf, selbst ausgeblendet,
@@ -85,18 +99,23 @@ bewertet) mit Grund, Liste, Text, Entscheidungsverlauf, Seitenausschnitt, Versio
 Zähler je Seite und Tag. Daraus Fehlfälle ableiten, als neutrale Testfälle nachbauen, messen.
 Inhalte daraus nie ins Repo.
 
-## Offene Ideen (Stand 1.30.8)
+## Offene Ideen (Stand 1.31.0)
 
-Erledigt bis 1.30.8 (README): PPM statt BMP (Texterkennung doppelt so schnell), Schlagwortprüfung
-302 → 170 ms, gleichmäßige Unschärfe, KI-Vorrang für wartende Bilder, winzige Rahmen erst bei sichtbarer
-Größe, Bildergebnis ohne Warten aufs Speichern, Bildgröße aus dem IntersectionObserver. Gemessen und
-verworfen: Tesseract-Vorstufe, „nur Deutsch“, Englisch nachlesen, kleinere Bilder, 3 OCR-Helfer auf 4
-Kernen, Rahmenbilder nachrangig. Ein Bild braucht jetzt ~0,55 s bis scharf, fast nur Texterkennung.
+Erledigt bis 1.30.9 (README): Texterkennung doppelt so schnell (PPM), Schlagwortprüfung, KI-Vorrang für
+wartende Bilder, weniger Neuvermessen; ein Bild braucht ~0,5 s bis scharf. Verworfen: Tesseract-Vorstufe,
+„nur Deutsch“, kleinere Bilder, 3 OCR-Helfer. 1.31.0: Auswertung des ersten Aufdeck-Protokolls („gute
+Nachrichten“ mit Beispielvergleich, Abbildung gehört zur Teaser-Karte, Ausnahmen, Großansicht).
 
-1. **KI auf der Grafikkarte (WebGPU)** statt auf dem Prozessor: transformers.js kann das; offen, ob WebGPU
-   im Offscreen Document geht. Messen auf dem Mac des Nutzers (eine Messseite in der Erweiterung), der
-   Testrechner hat keine Grafikkarte. Würde dem Prozessor beim Laden gar keine Kerne mehr wegnehmen.
-2. **Restliche Rechenzeit im Hauptthread** (~975 ms je Seitenaufruf, 15 s): `blockOk`/`findBlock`
-   (Lage beim Blocksuchen, ~90 ms), `acceptNode` (~70 ms), `closestDeep` (~55 ms). Mit `tools/profil.mjs`.
-3. **KI-Threads auf Rechnern mit 8+ Kernen:** Die Regel in `semantic-worker.js` ist nur auf 4 Kernen
-   gemessen. Auf dem Mac des Nutzers nachprüfen, wenn sich die Gelegenheit ergibt.
+1. **Bedeutungs-Filter neu abstimmen:** Laut Protokoll hält er auf „mittel“ gelegentlich harmlose
+   Kurzmeldungen für belastend (bisher zufällig als „gute Nachricht“ wieder gezeigt). Braucht
+   `test/fixtures/real-headlines.json` (der Nutzer muss die Datei neu schicken, sie liegt nur lokal) und am
+   besten weitere eingestufte Texte aus dem Protokoll.
+2. **Gute Nachrichten besser erkennen:** Nur etwa ein Drittel der wirklich guten Meldungen wird gezeigt. Das
+   kleine Modell trennt Ton schlecht; mehr Beispiele oder Gemini Nano als Zweitmeinung (nur auf dem Rechner
+   des Nutzers messbar). Immer an `tools/protokoll-ton.mjs` messen: belastende gezeigt muss 0 bleiben.
+3. **KI-Treffer erst nach der Ton-Prüfung unscharf?** Derzeit wird ein KI-Treffer unscharf und als gute
+   Nachricht gleich wieder scharf (sichtbarer Wechsel); beide Entscheidungen ließen sich zusammenlegen.
+4. **KI auf der Grafikkarte (WebGPU)** und **KI-Threads bei 8+ Kernen:** nur auf dem Mac des Nutzers messbar
+   (Messseite in der Erweiterung).
+5. **Restliche Rechenzeit im Hauptthread** (~975 ms je Seitenaufruf): `blockOk`/`findBlock`, `acceptNode`,
+   `closestDeep`. Mit `tools/profil.mjs`.

@@ -1,6 +1,6 @@
 {
   "name": "ruhepol",
-  "version": "1.30.9",
+  "version": "1.31.0",
   "private": true,
   "description": "Ruhepol: Chrome-Erweiterung (MV3), die belastende Inhalte unscharf stellt – auch Schrift in Bildern (OCR), Themen per lokalem Sprachmodell, lernt aus Bewertungen. Komplett lokal.",
   "scripts": {
@@ -25,6 +25,6 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
-    "playwright": "^1.56.1"
+    "playwright": "1.63.0"
   }
 }

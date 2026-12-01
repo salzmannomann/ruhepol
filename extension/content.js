@@ -253,11 +253,16 @@
     return root;
   }
 
+  const LIGHTBOX = 'dialog, [role="dialog"], [aria-modal="true"], [class*="lightbox" i], .pswp, .fancybox__container';
+
   /** Liegt der Block im Artikel selbst (nicht in Teaser-Leisten, Navigation, Fußzeile)? */
   function inTrustedArea(block) {
     if (!trustedPage || !settings.trustOpened || !block) return false;
     const root = trustArea();
-    if (!root || !root.contains(block)) return false;
+    if (!root) return false;
+    // Großansicht eines Artikelbilds: Bildergalerien legen sie direkt unter <body> ab (derStandard:
+    // im Aufdeck-Protokoll wurde dort die Bildunterschrift eines bewusst geöffneten Artikels unscharf).
+    if (!root.contains(block)) return !!block.closest(LIGHTBOX);
     if (block.closest('aside, nav, footer, [role="complementary"]')) return false;
     // Teaser-Karten im Artikel („Mehr zum Thema“): verlinkte Überschrift
     if (block !== root && block.matches('article, li, section, div') &&
@@ -647,12 +652,22 @@
     if (closestDeep(el, '[data-sf-hit], [data-sf-revealed], .sf-pre')) return;
     const para = el.closest('p');
     const pre = (para && para.parentElement && para.parentElement.querySelectorAll(':scope > p').length >= 3 && !inTeaserCard(para) ? para : null) ||
-      el.closest('article, li, figure') || el.closest(PRE_BLOCKS) || el;
+      el.closest('article, li, figure') || linkWithImage(el) || el.closest(PRE_BLOCKS) || el;
     if (pre === document.body || pre === document.documentElement) return;
     pre.classList.add('sf-pre');
     preBlurred.add(pre);
     // Sicherheitsnetz: Vorsorge nie dauerhaft stehen lassen.
     if (!preTimer) preTimer = setTimeout(clearStalePre, PRE_MAX_MS);
+  }
+
+  /**
+   * Teaser ohne <article>/<li> (orf.at: <a><div><img></div><div><h1>…</h1></div></a>): Die Vorsorge
+   * galt bis 1.30.9 nur der Überschrift; das Bild daneben wurde frei, bevor der ganze Teaser unscharf
+   * wurde (Aufdeck-Protokoll: „spät“ bei Schlagwort-Treffern auf orf.at). Jetzt der Link samt Bild.
+   */
+  function linkWithImage(el) {
+    const a = el.closest('a[href]');
+    return a && a.getElementsByTagName('img').length ? a : null;
   }
 
   /** Genaue Entscheidung für diesen Text ist gefallen: Vorsorge des umgebenden Blocks aufheben. */
@@ -661,12 +676,26 @@
     if (!pre) return;
     pre.classList.remove('sf-pre');
     preBlurred.delete(pre);
+    showAfterPre(pre);
   }
 
   function clearStalePre() {
     preTimer = null;
-    for (const p of preBlurred) p.classList.remove('sf-pre');
+    for (const p of preBlurred) { p.classList.remove('sf-pre'); showAfterPre(p); }
     preBlurred.clear();
+  }
+
+  /**
+   * Nur fürs Protokoll: Bilder, die unter der Vorsorge fertig geprüft wurden, sind erst jetzt scharf
+   * zu sehen – und nur, wenn der Teaser nicht gerade endgültig unscharf wurde. Bis 1.30.9 galt ein
+   * solches Bild als „schon scharf“ und der Treffer als „spät“ (nachgemessen 4–5 von 11–12 Einträgen).
+   */
+  function showAfterPre(pre) {
+    if (!logOn()) return;
+    const now = performance.now();
+    for (const img of pre.getElementsByTagName('img')) {
+      if (img.dataset.sf === 'ok' && !img.__sfOkAt && !img.closest('[data-sf-hit]')) img.__sfOkAt = now;
+    }
   }
 
   function enqueue(node) {
@@ -915,7 +944,12 @@
 
   /** Zustand eines geprüften Elements: <img> in data-sf, alles andere in data-sf-bg. */
   function getState(el) { return el.tagName === 'IMG' ? el.dataset.sf : el.dataset.sfBg; }
-  function setState(el, v) { if (v === 'ok' && !el.__sfOkAt) el.__sfOkAt = performance.now(); if (el.tagName === 'IMG') el.dataset.sf = v; else el.dataset.sfBg = v; }
+  function setState(el, v) {
+    // Für das Protokoll („spät unscharf“): ab wann das Bild scharf zu sehen ist. Liegt es in einem
+    // vorsorglich unscharfen Teaser, erst ab dessen Freigabe (siehe showAfterPre).
+    if (v === 'ok' && !el.__sfOkAt && !(el.tagName === 'IMG' && el.closest('.sf-pre'))) el.__sfOkAt = performance.now();
+    if (el.tagName === 'IMG') el.dataset.sf = v; else el.dataset.sfBg = v;
+  }
 
   function bgUrl(el) {
     if (el.tagName === 'VIDEO') {
@@ -1075,7 +1109,7 @@
         pageImgOk++;
         // Der Bildtext kann für den Lernfilter den Ausschlag geben.
         if (learnHandleable()) {
-          const block = findBlock(img);
+          const block = teaserBlock(img);
           scoredBlocks.delete(block);
           learnCandidates.add(block);
           scheduleLearn();
@@ -1097,9 +1131,31 @@
   const kiHold = new Map(); // Teaser-Block -> Bilder, die auf die KI warten
   const semInflight = new Set(); // Blöcke in einer laufenden KI-Anfrage
 
+  /**
+   * Abbildung in einer Teaser-Karte (<article>/<li> mit eigener Überschrift außerhalb der Abbildung):
+   * Das Bild gehört zur Meldung, über die die KI als Ganzes entscheidet. Bis 1.30.9 galt die
+   * Abbildung als eigener Block. Folgen laut Aufdeck-Protokoll und nachgemessen (derStandard,
+   * nachrichten.at): Das Bild wartete nicht auf die KI-Entscheidung über die Karte und blitzte kurz
+   * scharf auf; und die KI beurteilte zusätzlich die Bildbeschreibung allein („Das Bild zeigt …“).
+   */
+  function teaserOfFigure(fig) {
+    if (!fig || fig.tagName !== 'FIGURE' || !fig.parentElement) return null;
+    const card = fig.parentElement.closest('article, li');
+    if (!card) return null;
+    const head = card.querySelector('h1, h2, h3, h4, h5, h6');
+    if (!head || fig.contains(head)) return null;
+    return blockOk(card) ? card : null;
+  }
+
+  /** Block eines Bildes für KI und Lernfilter: die Teaser-Karte, sonst wie findBlock. */
+  function teaserBlock(img) {
+    const block = findBlock(img);
+    return teaserOfFigure(block) || block;
+  }
+
   function releaseOrHold(img) {
     if (!calmSite && semanticOn()) {
-      const block = findBlock(img);
+      const block = teaserBlock(img);
       if (block && block.isConnected && !block.dataset.sfHit && !clearedBlocks.has(block)) {
         if (!scoredBlocks.has(block)) { learnOne(block, false); flushSem(); }
         if (semQueue.has(block) || semInflight.has(block)) {
@@ -1318,6 +1374,8 @@
     const block = heading ? findBlock(el) : el;
     if (scoredBlocks.has(block) || clearedBlocks.has(block)) return;
     if (!heading && !blockOk(block)) return;
+    // Abbildung in einer Teaser-Karte: Die Karte wird als Ganzes beurteilt (samt Bildbeschreibung).
+    if (!heading && teaserOfFigure(block)) { scoredBlocks.add(block); return; }
     if (trustedPage && inTrustedArea(block)) return; // bewusst geöffneter Artikel
     const text = blockText(block);
     if (fast && (text.length < 25 || wordCount(text) < SEM_MIN_WORDS || matcher.find(text))) return;
@@ -1525,9 +1583,17 @@
   let toneTimer = null;
   let toneUnavailable = false;
 
+  /**
+   * Nie automatisch aufdecken (weder als gute Nachricht noch durch Gegenprüfung oder Gemini Nano):
+   * Tod/Suizid und Missbrauch, seit 1.31 auch alles, was Tod, Tötung oder Folter nennt
+   * (SFPresets.NEVER_GOOD). Im Aufdeck-Protokoll deckte die Gegenprüfung z. B. einen „Unfalltod“ auf.
+   */
   let neverTone = null;
   function neverToneMatcher() {
-    if (!neverTone) neverTone = compile(globalThis.SFPresets.termsFor(['tod', 'missbrauch']));
+    if (!neverTone) {
+      const P = globalThis.SFPresets;
+      neverTone = compile(P.termsFor(['tod', 'missbrauch']).concat(P.NEVER_GOOD));
+    }
     return neverTone;
   }
 
@@ -1556,9 +1622,9 @@
     if (res && res.ok) {
       res.results.forEach((r, i) => {
         const b = blocks[i];
-        if (b.isConnected) trail(b, { schritt: 'ton', wert: r.diff, positiv: !!r.positive });
+        if (b.isConnected) trail(b, { schritt: 'ton', wert: r.diff, beispiele: r.knn, positiv: !!r.positive });
         if (!r.positive || !b.isConnected || !b.dataset.sfHit) return;
-        // Tod/Suizid und Missbrauch: nie aufdecken, auch wenn die Meldung positiv ist.
+        // Tod/Suizid, Tötung und Missbrauch: nie aufdecken, auch wenn die Meldung positiv ist.
         if (neverToneMatcher().find(blockText(b))) return;
         // Wer so etwas laut Lernfilter klar nicht sehen will, bekommt es auch positiv nicht.
         const s = learningActive() ? L.score(model, blockText(b)) : null;

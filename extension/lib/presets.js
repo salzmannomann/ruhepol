@@ -256,7 +256,11 @@
     // Kennzeichnung KI-erstellter Bilder (z. B. Werbebanner auf willhaben.at), keine Meldung über KI
     // – nur die Bildkennzeichnung selbst; „KI-generierte Fakes …“ bleibt ein Treffer.
     'KI-generiertes Bild', 'KI-generiertes Foto', 'KI-generierte Grafik', 'KI-generierte Illustration',
-    'mit KI generiert', 'mit KI erstellt', 'AI-generated image'];
+    'mit KI generiert', 'mit KI erstellt', 'AI-generated image',
+    // Zusammensetzungen ohne Unglück (Aufdeck-Protokoll 11/2026): technische Zeichnung, Versicherung und
+    // Garantie, Spitalsnamen, Schutzbauten, Sport, Statistik
+    'Explosionszeichnung*', 'Unfallversicherung*', 'Unfallschaden*', 'Unfallschäden*', 'Unfallkrankenhaus*',
+    'Unfallchirurg*', 'Unfallambulanz*', 'unfallfrei*', 'Hochwasserschutz*', 'Formkrise*', 'inflationsbereinigt*'];
 
   /**
    * Wendungen, die sich nicht als feste Wortfolge schreiben lassen: Der Treffer wird vor dem Abgleich
@@ -264,6 +268,18 @@
    * Sieg nach.“) und hat mit Tod nichts zu tun. Gilt nur, wenn „nach“ als abgetrennter Verbteil am Ende
    * des Satzes bzw. Satzteils steht – „Die Stadt trauerte nach dem Unglück um die Opfer“ bleibt ein Treffer.
    */
+  /**
+   * Nie als „gute Nachricht“ aufdecken, was Tod, Tötung, Folter oder Misshandlung nennt (zusätzlich zu
+   * den Listen „Tod, Trauer, Suizid“ und „Missbrauch“). Jene Listen sind auf ganze Wörter für das
+   * Unscharfstellen ausgelegt und kennen z. B. „Toter“, „Frauenleiche“, „Witwe“ oder „Mordalarm“ nicht.
+   * Im Aufdeck-Protokoll (11/2026) waren 15 von 43 fälschlich gezeigten belastenden Meldungen solche
+   * Fälle (Leichenfund, Todesfall ohne Fremdverschulden, Mordalarm).
+   */
+  const NEVER_GOOD = ['tot', 'tote', 'toter', 'totem', 'toten', 'totes', 'Tod*', '*tod', '*tote', '*toten', '*toter', 'tödlich*', 'getötet*', 'töten', 'tötet',
+    'tötete*', 'Tötung*', '*mord*', 'ermordet*', 'erschossen', 'erschoss', 'erschießt', 'erstochen', 'Leiche*', 'Frauenleiche*', 'Männerleiche*', 'Kinderleiche*', 'Babyleiche*', 'Wasserleiche*',
+    'Leichnam*', 'gestorben', 'verstorben*', 'stirbt', 'starb', 'starben', 'sterben', 'Witwe', 'Witwer', 'Witwen',
+    'Folter*', 'gefoltert', 'foltern', 'foltert', 'misshandel*', 'vergewaltig*'];
+
   const ALLOW_RE = [
     /\btrauer(?:e|n|t|te|ten|tet|st|test)\b(?=[^.!?;:]*?\bnach\b\s*(?:[.!?;:,–—"“”„»«)]|$))/gi,
   ];
@@ -275,6 +291,6 @@
     return out;
   }
 
-  root.SFPresets = { PRESETS, ALL_IDS, MILD_IDS, ALLOW, ALLOW_RE, termsFor, aboutFor, examplesFor };
+  root.SFPresets = { PRESETS, ALL_IDS, MILD_IDS, ALLOW, ALLOW_RE, NEVER_GOOD, termsFor, aboutFor, examplesFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SFPresets;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

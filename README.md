@@ -739,16 +739,102 @@ gegen Malaria“, „Arbeitslosigkeit sinkt“ oder „KI hilft Ärzten“.
 2. Danach vergleicht das Modell den Text mit Gut/Schlecht-Beschreibungen je Thema, z. B.
    „Klimaschutz wirkt, Emissionen sinken“ gegen „Klimakrise verschärft sich“. Weil beide
    Seiten dasselbe Thema beschreiben, hebt sich das Thema heraus und der Ton bleibt übrig.
-3. Klar positive Meldungen werden wieder scharf.
+3. Seit 1.31 muss die Meldung zusätzlich einer Sammlung guter Nachrichten (137 selbst formulierte
+   Beispiele, `lib/examples.js`) deutlich näher liegen als den belastenden Beispielen. Der Vergleich
+   aus Schritt 2 allein hat sich im Alltag als unzuverlässig erwiesen (siehe „Auswertung des
+   Aufdeck-Protokolls“).
+4. Klar positive Meldungen werden wieder scharf.
 
 **Nie aufgedeckt werden:**
 - Meldungen zu Tod/Suizid und Missbrauch, auch wenn sie positiv sind (dort belastet oft
-  schon die Erwähnung)
+  schon die Erwähnung); seit 1.31 alles, was Tod, Tötung, Leichen oder Folter nennt, auch in
+  Zusammensetzungen und Beugungen („…tote“, „Toter“, „…mord…“, „Witwe“). Das gilt ebenso für die
+  KI-Gegenprüfung und Gemini Nano.
 - selbst gesperrte Inhalte (👎) und gesperrte Bereiche
 - Inhalte, die der Lernfilter klar als unerwünscht kennt
 
-Gemessen mit 32 Schlagzeilen: mittel 8 von 12 guten gezeigt, 0 von 20 schlechten;
-vorsichtig 6/12, stark 9/12, jeweils ohne Fehlanzeige.
+Gemessen mit 36 selbst formulierten Schlagzeilen (`npm run kalibrieren`): mittel 5 von 12 guten
+gezeigt, 0 von 24 schlechten; vorsichtig 4/12, stark 6/12, jeweils ohne Fehlanzeige (bis 1.30.9:
+8/12, 6/12, 9/12 – aber an echten Meldungen viele Fehlanzeigen, siehe unten).
+
+### Auswertung des Aufdeck-Protokolls (1.31.0)
+
+Grundlage ist ein Aufdeck-Protokoll aus dem Alltag (November 2026, Chrome 158, alle 15 Vorschlagslisten,
+Bedeutungs-Filter „mittel“, Gegenprüfung, gute Nachrichten und Gemini Nano an): 1.523 Seitenaufrufe,
+31.111 Treffer, 2.875-mal automatisch wieder gezeigt (davon 2.280 „gute Nachricht“, 365 Gegenprüfung,
+218 Gemini Nano), 182-mal „spät unscharf“, 122-mal von Hand aufgedeckt. Die Einzeleinträge (1.000, die
+letzten zwei Wochen) wurden von Hand durchgesehen. Texte daraus stehen nirgends im Repo.
+
+**1. „Gute Nachrichten“ zeigte viel Belastendes.** Die 683 Einträge „gute Nachricht“ sind 237
+verschiedene Texte. Von Hand eingestuft: 43 belastend (Tötungsdelikte, Überfälle, Angriffe, Brände mit
+Verletzten, Leichenfunde), 31 wirklich gute Nachrichten, 92 neutral, 71 harmlose Fehltreffer
+(Shop-Texte, Bildbeschreibungen). Der Ton-Wert trennte nichts: belastende Meldungen im Median 0,025, gute
+0,026 (Schwelle 0,02). Auch an den 96 echten belastenden Teasern der Beispielsammlung (Oktober) hätte die
+alte Regel 16 als gute Nachricht gezeigt. Ein Teil der Unschärfe kam daher, dass der Text ungereinigt
+ans Modell ging (eine vorangestellte Videolänge konnte den Ton umdrehen).
+
+Neu: Ton-Wert **und** Beispielvergleich (gute gegen belastende Beispiele, Mittel der 2 nächsten) **und**
+die erweiterte „nie“-Liste; der Text wird wie beim Bedeutungs-Filter bereinigt (derselbe Vektor liegt
+meist schon im Zwischenspeicher). Die Schwellen wurden an den Protokoll-Texten bis 22.11. eingestellt
+und an denen ab 23.11. geprüft (`tools/protokoll-ton.mjs` rechnet mit der Erweiterung selbst):
+
+| von den 237 Texten wieder gezeigt | 1.30.9 | 1.31.0 | davon Prüfhälfte (ab 23.11.) |
+|---|---|---|---|
+| belastend (43) | 36 | **0** | 0 von 19 |
+| gute Nachricht (31) | 28 | 11 | 5 von 18 |
+| neutral (92) | 65 | 10 | 6 von 52 |
+| harmloser Fehltreffer (71) | 60 | 10 | 5 von 44 |
+
+(1.30.9 zeigt beim Nachrechnen nicht alle 237, weil das Protokoll nur die ersten 300 Zeichen festhält.)
+An den 96 echten belastenden Teasern: 16 → 0. Stufen „vorsichtig“ / „stark“ am Protokoll: belastend
+0 / 0, gute 3 / 15. Preis: Nur noch etwa ein Drittel der wirklich guten Meldungen wird gezeigt, und
+harmlose Fehltreffer, die bisher zufällig als „gute Nachricht“ durchgingen, bleiben unscharf, solange
+Gegenprüfung oder Ausnahmeliste sie nicht erkennen. Das Modell ist für feinere Unterscheidungen zu klein;
+lieber bleibt eine gute Nachricht unscharf, als dass eine belastende gezeigt wird.
+
+**2. Bilder blitzten vor einem KI-Treffer kurz scharf auf.** „Spät unscharf“ mit Grund KI kam vor allem
+auf derStandard und nachrichten.at vor. Ursache: Steckt das Bild in einer Abbildung (`<figure>`)
+innerhalb der Teaser-Karte, galt die Abbildung als eigener Block. Das Bild wartete deshalb nicht auf die
+KI-Entscheidung über die Karte (siehe „Bilder warten auf die KI“), und die KI beurteilte zusätzlich die
+Bildbeschreibung allein. Jetzt gehört die Abbildung zur Karte. Nachgestellt mit `tools/spaet.mjs`
+(Wiederbesuch mit Bildtexten im Cache, in der Seite mitgemessen; orf.at, derStandard, nachrichten.at,
+kurier.at, je 4 Aufrufe, Stände abwechselnd):
+
+| | 1.30.9 | 1.31.0 |
+|---|---|---|
+| Bild sichtbar scharf, danach Teaser unscharf | 8 (alle KI, Median 146 ms) | 0 |
+| Protokoll-Einträge „spät“ | 12 | 0 |
+| Bildbeschreibung allein von der KI beurteilt | 12 | 0 |
+
+Ein zweiter Lauf (3 Seiten × 3 Aufrufe) ohne passenden KI-Treffer im Bild: sichtbar 0 / 0, Protokoll 3 / 0,
+Bildbeschreibung allein 15 / 0.
+
+**3. „Spät“ bei Schlagwort-Treffern war meist ein Zählfehler.** Lag über dem Bild noch der vorsorglich
+unscharfe Teaser, war nichts zu sehen; das Protokoll zählte es trotzdem (nachgemessen 3–5 Einträge je
+Lauf, bei denen nichts sichtbar war). Es zählt jetzt nur noch wirklich sichtbare Bilder. Echt war der Fall bei Teasern ohne
+`<article>`/`<li>` (orf.at: Link mit Bild und Überschrift): Vorsorglich unscharf wurde nur die
+Überschrift, das Bild daneben konnte vorher frei werden. Jetzt der ganze Link samt Bild.
+
+**4. Schlagwort-Fehltreffer.** Neue eingebaute Ausnahmen: „Explosionszeichnung“ (Ersatzteilseiten, 12-mal
+von Hand aufgedeckt), „Unfallschaden/-schäden“, „Unfallversicherung“, „Unfallkrankenhaus“,
+„Unfallchirurgie“, „Unfallambulanz“, „unfallfrei“, „Hochwasserschutz“, „Formkrise“,
+„inflationsbereinigt“ (zusammen rund 100 Einträge, bisher erst nach Gegenprüfung oder als „gute
+Nachricht“ wieder gezeigt).
+
+**5. Großansicht in einem bewusst geöffneten Artikel.** Bildergalerien legen die Großansicht direkt unter
+`<body>` ab (derStandard); deren Bildunterschrift wurde unscharf, obwohl der Artikel freigegeben war.
+Solche Großansichten (`dialog`, Lightbox) zählen jetzt zum Artikel.
+
+**Gesamtvergleich 1.30.9 → 1.31.0** (`tools/vergleich.mjs`, 6 Seiten × 3 Durchgänge, Chrome 158): Bilder
+unscharf im Median 0,85 → 0,63 s, KI erkennt sichtbare Teaser 0,76 → 0,51 s, Blockierzeit 139 → 132 ms
+(alles im Rauschen der Einzelseiten). Auf derStandard bleiben Bilder länger unscharf (0,31 → 0,56 s):
+Dort warten sie jetzt wie vorgesehen auf die KI-Entscheidung über ihre Karte, statt vorher aufzublitzen.
+
+**Nicht geändert, aber aufgefallen:** Am häufigsten von Hand aufgedeckt wurden KI-Meldungen (56 von 122);
+die Liste „Künstliche Intelligenz“ sperrt das Thema als Ganzes. Kommentare unter einem geöffneten Artikel
+zählen weiterhin nicht zum Artikel. Der Bedeutungs-Filter hält auf Stufe „mittel“ gelegentlich harmlose
+Kurzmeldungen für belastend; dafür braucht es die eingestuften Teaser (`test/fixtures/real-headlines.json`)
+für eine neue Abstimmung.
 
 ### Gesamtvergleich der Geschwindigkeit (1.30.2)
 

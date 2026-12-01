@@ -64,6 +64,11 @@ async function main() {
       await p.waitForFunction(() => document.querySelector('#b-img2').dataset.sf === 'ok', null, { timeout: 20000 });
       await sw.evaluate(() => { globalThis.__semDelay = 0; });
       assert.deepEqual(await p.evaluate(() => window.__early.filter((id) => id === 'b-img')), [], 'Bild des KI-Treffers war vorher scharf');
+      // Bild in einer Abbildung innerhalb der Karte: wartet genauso auf die Entscheidung über die Karte,
+      // und die Abbildung wird nicht für sich allein beurteilt.
+      await p.waitForFunction(() => document.querySelector('#b-karte').dataset.sfHit === 'Bedeutung', null, { timeout: 20000 });
+      assert.deepEqual(await p.evaluate(() => window.__early.filter((id) => id === 'b-img3')), [], 'Bild in der Abbildung war vor der KI-Entscheidung scharf');
+      assert.equal(await p.evaluate(() => document.querySelector('#b-fig').dataset.sfHit), undefined);
       await p.close();
     });
 
@@ -123,6 +128,8 @@ async function main() {
       assert.ok(!(await visible(page, '#s-krieg2')), 'schlechte Nachricht sichtbar');
       await page.waitForTimeout(800);
       assert.ok(!(await visible(page, '#s-suizid')), 'Suizid-Erwähnung darf nie aufgedeckt werden');
+      // Auch nicht, was Tod oder Tötung nur in einer Zusammensetzung oder Beugung nennt (seit 1.31).
+      assert.ok(!(await visible(page, '#s-witwe')), '„Witwe“ wurde als gute Nachricht aufgedeckt');
     });
 
     await step('Gute Nachricht mit eigenem Schlagwort bleibt unscharf', async () => {
