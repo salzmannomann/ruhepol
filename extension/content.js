@@ -1661,6 +1661,22 @@
     return neverTone;
   }
 
+  /** Darf dieser Block wegen guten Tons gezeigt werden? r = Ergebnis der Ton-Prüfung. */
+  function goodNews(block, r) {
+    if (!r || !r.positive) return false;
+    // Tod/Suizid, Tötung und Missbrauch: nie aufdecken, auch wenn die Meldung positiv ist.
+    if (neverToneMatcher().find(blockText(block))) return false;
+    // Wer so etwas laut Lernfilter klar nicht sehen will, bekommt es auch positiv nicht.
+    const s = learningActive() ? L.score(model, blockText(block)) : null;
+    return !(s && s.known >= 2 && s.p >= 0.9);
+  }
+
+  /** Ton-Prüfung für diesen Treffer überhaupt vorgesehen (nicht selbst gesperrt, kein eigenes Schlagwort)? */
+  function toneWanted(block, kw, opts) {
+    return settings.positiveShow && !opts.noTone && !NO_TONE_REASONS.has(kw) &&
+      !(ownMatcher && !ownMatcher.empty && ownMatcher.find(blockText(block)));
+  }
+
   function scheduleTone() {
     if (!toneTimer) toneTimer = setTimeout(() => { toneTimer = null; flushTone(); }, 150);
   }
@@ -1682,12 +1698,7 @@
       res.results.forEach((r, i) => {
         const b = blocks[i];
         if (b.isConnected) trail(b, { schritt: 'ton', wert: r.diff, beispiele: r.knn, positiv: !!r.positive });
-        if (!r.positive || !b.isConnected || !b.dataset.sfHit) return;
-        // Tod/Suizid, Tötung und Missbrauch: nie aufdecken, auch wenn die Meldung positiv ist.
-        if (neverToneMatcher().find(blockText(b))) return;
-        // Wer so etwas laut Lernfilter klar nicht sehen will, bekommt es auch positiv nicht.
-        const s = learningActive() ? L.score(model, blockText(b)) : null;
-        if (s && s.known >= 2 && s.p >= 0.9) return;
+        if (!b.isConnected || !b.dataset.sfHit || !goodNews(b, r)) return;
         b.dataset.sfPositive = String(r.diff);
         logAuto(b, 'gute-nachricht');
         unhide(b);
@@ -1764,7 +1775,7 @@
     if (res && res.ok) {
       res.results.forEach((r, i) => {
         const b = blocks[i];
-        if (r.hide && b.isConnected) hit(b, 'Bedeutung', { block: b, why: 'ki' });
+        if (r.hide && b.isConnected) hit(b, 'Bedeutung', { block: b, why: 'ki', tone: r.tone });
       });
       reportCount();
     } else if (res && isOffError(res.error)) {
@@ -2279,10 +2290,24 @@
         return false;
       }
     }
+    // Ton schon bekannt (KI-Treffer: Bedeutung und Ton kommen in einer Antwort): Eine gute Nachricht wird
+    // gar nicht erst unscharf. Bis 1.31.2 wurde sie unscharf und kurz darauf wieder scharf.
+    if (opts.tone && toneWanted(block, kw, opts) && goodNews(block, opts.tone)) {
+      clearedBlocks.add(block);
+      block.dataset.sfPositive = String(opts.tone.diff);
+      if (logOn()) {
+        trail(block, { schritt: 'ton', treffer: kw, grund: opts.why || '', wert: opts.tone.diff, beispiele: opts.tone.knn, positiv: true, ohneUnscharf: true });
+        logCountReason('treffer', kw, opts.why);
+        logCount('automatisch', 'gute-nachricht');
+        logEvent('automatisch', block, { wie: 'gute-nachricht', treffer: kw, grund: opts.why || '', ohneUnscharf: true });
+      }
+      return false;
+    }
     block.dataset.sfHit = kw;
     if (opts.why) block.dataset.sfWhy = opts.why;
     if (logOn()) {
       trail(block, { schritt: 'unscharf', treffer: kw, grund: opts.why || '' });
+      if (opts.tone) trail(block, { schritt: 'ton', wert: opts.tone.diff, beispiele: opts.tone.knn, positiv: !!opts.tone.positive });
       logCountReason('treffer', kw, opts.why);
       logLate(block);
     }
@@ -2296,8 +2321,8 @@
     }
     // Gute Nachrichten trotz Thema: Ton nachträglich prüfen (bleibt bis dahin unscharf).
     // Eigene Schlagwörter nie: wer einen Namen einträgt, will auch freundliche Meldungen dazu nicht sehen.
-    if (settings.positiveShow && !toneUnavailable && !opts.noTone && !NO_TONE_REASONS.has(kw) &&
-      !(ownMatcher && !ownMatcher.empty && ownMatcher.find(blockText(block)))) {
+    // Ist der Ton schon bekannt (opts.tone, hier also nicht gut genug), entfällt die zweite Anfrage.
+    if (!opts.tone && !toneUnavailable && toneWanted(block, kw, opts)) {
       toneQueue.add(block);
       watchView(block);
       scheduleTone();

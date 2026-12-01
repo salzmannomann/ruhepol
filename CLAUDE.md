@@ -91,6 +91,8 @@ Prüfsumme stehen in `tools/HIER-MODELL-ABLEGEN.txt` (liegt jeder ZIP bei).
   (Bedeutungs-Filter, Gegenprüfung, Ton; Trennschärfe ohne Schwellen), Unsicherheit der Unterschiede, Rechenzeit
   im Browser. Modelle liegen in `.vergleich/modelle/<Name>/`. `beispiele-alter.mjs` – ob echte Teaser als
   Beispiele über den Tag hinaus helfen (nein).
+- `wechsel.mjs` – zählt den sichtbaren Wechsel „unscharf → als gute Nachricht wieder scharf“ je Grund (KI,
+  Schlagwort), dazu gezeigte gute Nachrichten und unscharfe Treffer je Aufruf.
 - `artikel-bereich.mjs` – was auf echten Seiten als „Artikel“ gilt (bewusst geöffnete Artikel): Übersichtsseiten
   dürfen nie Artikel sein. `freigabe.mjs` – was in freigegebenen Artikeln trotzdem unscharf ist (Artikeltext
   soll 0 sein, Teaser im Artikel bleiben gefiltert), Stände im Vergleich.
@@ -110,14 +112,15 @@ bewertet) mit Grund, Liste, Text, Entscheidungsverlauf, Seitenausschnitt, Versio
 Zähler je Seite und Tag. Daraus Fehlfälle ableiten, als neutrale Testfälle nachbauen, messen.
 Inhalte daraus nie ins Repo.
 
-## Offene Ideen (Stand 1.31.2)
+## Offene Ideen (Stand 1.31.3)
 
 Erledigt bis 1.30.9 (README): Texterkennung doppelt so schnell (PPM), Schlagwortprüfung, KI-Vorrang für
 wartende Bilder, weniger Neuvermessen; ein Bild braucht ~0,5 s bis scharf. Verworfen: Tesseract-Vorstufe,
 „nur Deutsch“, kleinere Bilder, 3 OCR-Helfer. 1.31.0: Auswertung des ersten Aufdeck-Protokolls („gute
 Nachrichten“ mit Beispielvergleich, Abbildung gehört zur Teaser-Karte, Ausnahmen, Großansicht). 1.31.2:
 neuere Sprachmodelle geprüft und verworfen (Granite R2, Bekko, EmbeddingGemma 300m/2; README), ebenso das
-Auffrischen der Beispiel-Teaser; Artikel mit Teasern im Artikel gelten als Artikel.
+Auffrischen der Beispiel-Teaser; Artikel mit Teasern im Artikel gelten als Artikel. 1.31.3: KI-Treffer mit
+gutem Ton werden gar nicht erst unscharf.
 
 1. **Bedeutungs-Filter:** Echte Teaser als Beispiele aufzufrischen ist verworfen (README, „Nebenbefund“:
    Der Gewinn frischer Beispiele kam von Meldungen, die am selben Tag mehrfach auf derselben Seite stehen; die
@@ -131,8 +134,10 @@ Auffrischen der Beispiel-Teaser; Artikel mit Teasern im Artikel gelten als Artik
    Immer an `tools/protokoll-ton.mjs` messen: belastende gezeigt muss 0 bleiben.
    Dort auch prüfen, ob die Nano-Änderungen aus 1.31.1 wirken (Urteile merken, Sitzung wiederverwenden):
    Zeit „gegenpruefung“ → „nano“ im Verlauf, vorher Median 7,8 s.
-3. **KI-Treffer erst nach der Ton-Prüfung unscharf?** Derzeit wird ein KI-Treffer unscharf und als gute
-   Nachricht gleich wieder scharf (sichtbarer Wechsel); beide Entscheidungen ließen sich zusammenlegen.
+3. **Gegenprüfung und Ton in einer Anfrage (klein):** Seit 1.31.3 kommt der Ton bei KI-Treffern mit der
+   Bedeutung zurück (kein Hin und Her mehr). Bei Schlagwort-Treffern laufen Gegenprüfung (`semScore`) und Ton
+   (`toneScore`) noch getrennt; die Antwort der Gegenprüfung könnte den Ton gleich mitbringen (spart die
+   restlichen Ton-Anfragen, sichtbarer Gewinn gering).
 4. **KI auf der Grafikkarte (WebGPU)** und **KI-Threads bei 8+ Kernen:** nur auf dem Mac des Nutzers messbar
    (Messseite in der Erweiterung).
 5. **Restliche Rechenzeit im Hauptthread** (~975 ms je Seitenaufruf): `blockOk`/`findBlock`, `acceptNode`,

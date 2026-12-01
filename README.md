@@ -784,6 +784,9 @@ gegen Malaria“, „Arbeitslosigkeit sinkt“ oder „KI hilft Ärzten“.
    Aufdeck-Protokolls“).
 4. Klar positive Meldungen werden wieder scharf.
 
+Bei Treffern des Bedeutungs-Filters (ohne Schlagwort) kommen Bedeutung und Ton seit 1.31.3 in einer
+Antwort: Eine gute Nachricht wird dort gar nicht erst unscharf (siehe „Gute Nachricht: kein Hin und Her“).
+
 **Nie aufgedeckt werden:**
 - Meldungen zu Tod/Suizid und Missbrauch, auch wenn sie positiv sind (dort belastet oft
   schon die Erwähnung); seit 1.31 alles, was Tod, Tötung, Leichen oder Folter nennt, auch in
@@ -917,6 +920,49 @@ hergibt, und geprüft wird mit dem Ersatzmodell (`test/nano.mjs`):
   dem letzten Urteil sichtbar.
 
 Wie viel das auf dem Rechner mit Gemini Nano bringt, zeigt das nächste Protokoll (Schritt „nano“).
+
+### Gute Nachricht: kein Hin und Her (1.31.3)
+
+Erkennt der Bedeutungs-Filter einen Teaser als belastend, wurde er unscharf; eine zweite Anfrage prüfte
+den Ton, und war es eine gute Nachricht, wurde er gleich wieder scharf – ein sichtbarer Wechsel ohne
+Nutzen. Im Aufdeck-Protokoll vom November waren 300 der 683 als gute Nachricht gezeigten Einträge solche
+KI-Treffer.
+
+Jetzt liefert der Hintergrund zu jedem belastenden Teaser den Ton gleich mit (derselbe Vektor, kein
+zusätzliches Rechnen des Sprachmodells). Ist es eine gute Nachricht, bleibt der Teaser einfach scharf;
+sonst wird er unscharf, und die zweite Anfrage entfällt. Die Regeln sind dieselben (nie bei Tod, Tötung,
+Missbrauch, eigenen Schlagwörtern, klarer Ablehnung im Lernfilter), das Protokoll hält solche Teaser
+weiter als „gute Nachricht“ fest. Schlagwort-Treffer bleiben, wie sie waren: Dort stellt das Schlagwort
+sofort unscharf, damit Belastendes nie aufblitzt.
+
+Die Bezugstexte für den Ton (Themen-Paare, Beispiele) werden dafür schon beim Seitenstart vorbereitet.
+Sind sie noch nicht berechnet (einmal je Installation, mit den übrigen Bezugstexten rund 15 s im Hintergrund), gilt so lange der
+alte Ablauf – Belastendes wartet nicht sichtbar auf den Ton. Nach einem Neustart des Hintergrunds kommen
+sie in unter 10 ms aus dem Speicher.
+
+Gemessen mit `tools/wechsel.mjs` (6 Seiten × 3 Durchgänge, Stände abwechselnd, alle Themen gesperrt; in
+der Seite mitgezählt, wann ein Teaser unscharf und als gute Nachricht wieder scharf wird):
+
+| | 1.31.2 | 1.31.3 |
+|---|---|---|
+| Wechsel unscharf → scharf bei KI-Treffern (18 Aufrufe) | 5 (Median 169 ms) | 0 |
+| … bei Schlagwort-Treffern | 4 | 7 |
+| Ton-Anfragen an den Hintergrund (5 Seiten, je ein Aufruf) | 45 mit 287 Texten | 23 mit 193 Texten |
+
+Die fünf Wechsel lagen bei dieser Messung alle unterhalb des sichtbaren Bereichs; seit 1.31.0 werden
+insgesamt nur noch wenige gute Nachrichten gezeigt (9 bzw. 12 in 18 Aufrufen), der Gewinn ist heute also
+klein. Die Schlagwort-Treffer schwanken mit den Meldungen des Augenblicks (orf.at: zwei oder drei gute
+Nachrichten je Aufruf). Die Entscheidungen selbst sind gleich: Nach 45 s Wartezeit waren auf derStandard
+82 bzw. 83 Teaser unscharf, mit Abweichungen in beide Richtungen.
+
+Gesamtvergleich (`tools/vergleich.mjs`, drei Läufe, zusammen 42 Aufrufe je Stand): Bilder 0,66 → 0,63 s,
+KI-Erkennung sichtbarer Teaser 0,57 → 0,63 s, Blockierzeit 135 → 142 ms – alles innerhalb der Schwankung.
+Die KI-Zeit hängt an wenigen Treffern je Aufruf und wich in einzelnen Läufen in beide Richtungen ab
+(nachrichten.at: erst 0,61 → 1,08 s, dann 0,85 → 0,63 s; orf.at 0,31 → 0,12 s; derStandard 0,44 → 0,53 s).
+Im Hintergrund selbst dauern die Anfragen gleich lang oder kürzer.
+
+Test: `test/semantik.mjs` („KI-Treffer mit gutem Ton wird gar nicht erst ausgeblendet“), schlägt mit dem
+alten Stand fehl.
 
 ### Neuere Sprachmodelle geprüft (Dezember 2026, verworfen)
 
@@ -1282,6 +1328,8 @@ schreibt Ruhepol im Hintergrund mit; Fragen gibt es keine.
     Rechtsklick, Bild während der Prüfung) und ob danach 👍/👎 kam.
   - **automatisch:** Ruhepol hat selbst wieder aufgedeckt (KI-Gegenprüfung, Gemini Nano,
     gute Nachricht, bewusst geöffneter Artikel, Lernfilter), mit dem Wert, der entschieden hat.
+    Gute Nachrichten, die gar nicht erst unscharf wurden (seit 1.31.3), stehen auch hier, mit
+    `ohneUnscharf`.
   - **spät unscharf:** ein Bild war schon scharf zu sehen und wurde erst danach unscharf, mit
     der Dauer.
   - **selbst ausgeblendet:** per Rechtsklick, also was Ruhepol übersehen hat.
@@ -1463,6 +1511,7 @@ node tools/modelle-vergleich.mjs e5 granite …            # Sprachmodelle an de
 node tools/beispiele-alter.mjs                           # helfen echte Teaser als Beispiele über den Tag hinaus?
 node tools/artikel-bereich.mjs <Übersichtsseiten>        # was als „Artikel“ gilt (bewusst geöffnete Artikel), alte/neue Regel
 VERS=1.31.1,aktuell node tools/freigabe.mjs <Artikel>   # was in freigegebenen Artikeln trotzdem unscharf ist
+VERS=1.31.2,aktuell node tools/wechsel.mjs <Seiten>     # sichtbarer Wechsel unscharf → als gute Nachricht wieder scharf
 ```
 
 Arbeitsregeln für Claude-Sitzungen stehen in `CLAUDE.md`.

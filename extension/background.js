@@ -890,7 +890,9 @@ function semWarm() {
     const settings = await SFSettings.load();
     if (!settings.semantic) return;
     const model = await semModelId();
-    if (await semInstalled(model)) await semReference(settings, model);
+    if (!(await semInstalled(model))) return;
+    await semReference(settings, model);
+    if (settings.positiveShow) await toneReference(model);
   }).catch(() => {});
 }
 
@@ -904,8 +906,62 @@ function semScore(texts, prio) {
     if (!(await semInstalled(model))) return { ok: false, error: 'Modell nicht installiert' };
     const ref = await semReference(settings, model);
     const vecs = await embedTexts(model, texts.map((t) => SFSemantic.cleanText(String(t).slice(0, 600)) || String(t).slice(0, 600)));
-    return { ok: true, results: vecs.map((v) => SFSemantic.decide(v, ref, model, settings.semanticLevel)) };
+    const results = vecs.map((v) => SFSemantic.decide(v, ref, model, settings.semanticLevel));
+    // Ton der belastenden gleich mitliefern: Eine gute Nachricht wird so gar nicht erst unscharf (bis 1.31.2
+    // wurde sie unscharf und nach einer zweiten Anfrage wieder scharf). Nur wenn die Bezugstexte für den Ton
+    // schon berechnet sind – sonst bliebe Belastendes so lange sichtbar; dann gilt der alte Ablauf.
+    if (settings.positiveShow && results.some((r) => r.hide)) {
+      const tr = await toneReference(model, true);
+      if (tr) results.forEach((r, i) => { if (r.hide) r.tone = SFSemantic.tone(vecs[i], tr.pairs, model, settings.positiveLevel, tr.ex); });
+      else serialSem(() => toneReference(model)).catch(() => {}); // für die nächste Anfrage vorbereiten
+    }
+    return { ok: true, results };
   }, prio).catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
+}
+
+/** Vektoren nur aus dem Zwischenspeicher (Arbeitsspeicher, chrome.storage.local); null, wenn einer fehlt. */
+async function cachedVectors(model, texts) {
+  const out = new Array(texts.length);
+  const miss = [];
+  texts.forEach((t, i) => {
+    const hit = semCache.get(model + '|' + t);
+    if (hit) out[i] = hit; else miss.push(i);
+  });
+  if (miss.length) {
+    const keys = miss.map((i) => vecKey(model, texts[i]));
+    const disk = await chrome.storage.local.get(keys);
+    for (let j = 0; j < miss.length; j++) {
+      const v = disk[keys[j]];
+      if (typeof v !== 'string') return null;
+      out[miss[j]] = b64ToF32(v);
+    }
+  }
+  return out;
+}
+
+/**
+ * Bezugspunkte für den Ton: Themen-Paare (gut/schlecht) und Beispiele (nur für Modelle mit TONE_KNN).
+ * onlyCached: nichts berechnen, null liefern, wenn noch nicht alle Vektoren vorliegen.
+ */
+let toneRef = null;
+async function toneReference(model, onlyCached) {
+  if (toneRef && toneRef.model === model) return toneRef;
+  const embed = onlyCached ? cachedVectors : embedTexts;
+  const keys = Object.keys(SFSemantic.TONE);
+  const posVecs = await embed(model, keys.map((k) => SFSemantic.TONE[k][0]).filter(Boolean));
+  const negVecs = await embed(model, keys.map((k) => SFSemantic.TONE[k][1]));
+  if (!posVecs || !negVecs) return null;
+  let pi = 0;
+  const pairs = keys.map((k, i) => ({ topic: k, pos: SFSemantic.TONE[k][0] ? posVecs[pi++] : null, neg: negVecs[i] }));
+  let ex = null;
+  if (SFSemantic.TONE_KNN[model]) {
+    const flat = (o) => Object.values(o).reduce((a, b) => a.concat(b), []);
+    const good = await embed(model, flat(SFExamples.GOOD_NEWS)), bad = await embed(model, flat(SFExamples.BAD));
+    if (!good || !bad) return null;
+    ex = { good, bad };
+  }
+  toneRef = { model, pairs, ex };
+  return toneRef;
 }
 
 /** Gute Nachrichten trotz gesperrtem Thema: Ton der Texte bestimmen. */
@@ -915,35 +971,13 @@ function toneScore(texts, prio) {
     if (!settings.positiveShow) return { ok: false, error: 'aus' };
     const model = await semModelId();
     if (!(await semInstalled(model))) return { ok: false, error: 'Modell nicht installiert' };
-    const keys = Object.keys(SFSemantic.TONE);
-    const posTexts = keys.map((k) => SFSemantic.TONE[k][0]).filter(Boolean);
-    const negTexts = keys.map((k) => SFSemantic.TONE[k][1]);
-    const posVecs = await embedTexts(model, posTexts);
-    const negVecs = await embedTexts(model, negTexts);
-    let pi = 0;
-    const pairs = keys.map((k, i) => ({
-      topic: k,
-      pos: SFSemantic.TONE[k][0] ? posVecs[pi++] : null,
-      neg: negVecs[i],
-    }));
-    const ex = await toneExamples(model);
+    const { pairs, ex } = await toneReference(model);
     // Bereinigt wie beim Bedeutungs-Filter (Postingzähler, Videolängen, Bildnachweise): Bis 1.30.9
     // ging der rohe Text ans Modell, und eine vorangestellte Videolänge („1:02 …“) konnte den Ton
     // umdrehen. Derselbe Text liegt meist schon vom Bedeutungs-Filter im Zwischenspeicher.
     const vecs = await embedTexts(model, texts.map((t) => SFSemantic.cleanText(String(t).slice(0, 600)) || String(t).slice(0, 600)));
     return { ok: true, results: vecs.map((v) => SFSemantic.tone(v, pairs, model, settings.positiveLevel, ex)) };
   }, prio).catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
-}
-
-/** Beispiele für gute und belastende Meldungen als Vektoren (nur für Modelle mit TONE_KNN). */
-let toneRef = null;
-async function toneExamples(model) {
-  if (!SFSemantic.TONE_KNN[model]) return null;
-  if (toneRef && toneRef.model === model) return toneRef;
-  const flat = (o) => Object.values(o).reduce((a, b) => a.concat(b), []);
-  const ref = { model, good: await embedTexts(model, flat(SFExamples.GOOD_NEWS)), bad: await embedTexts(model, flat(SFExamples.BAD)) };
-  toneRef = ref;
-  return ref;
 }
 
 async function semStatus() {

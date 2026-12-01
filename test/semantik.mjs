@@ -138,6 +138,27 @@ async function main() {
       assert.equal(st.indexed, 4);
     });
 
+    await step('KI-Treffer mit gutem Ton wird gar nicht erst ausgeblendet (Bedeutung und Ton in einer Antwort)', async () => {
+      // Bis 1.31.2: KI-Treffer ausgeblendet, zweite Anfrage zum Ton, wieder gezeigt (sichtbarer Wechsel).
+      await setSettings(sw, { positiveShow: true, positiveLevel: 'stark' });
+      await sw.evaluate(() => toneScore(['Bezugstexte für den Ton vorbereiten'])); // sonst beim Laden der ersten Seite
+      const p = await ctx.newPage();
+      await p.addInitScript(() => {
+        window.__weg = [];
+        new MutationObserver((recs) => {
+          for (const r of recs) if (r.target.id && (r.target.dataset.sfHit || r.target.classList.contains('sf-hidden'))) window.__weg.push(r.target.id);
+        }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class', 'data-sf-hit'] });
+      });
+      await p.goto(srv.base + '/semantik.html');
+      await p.waitForFunction(() => document.querySelector('#s-abzug').dataset.sfPositive !== undefined, null, { timeout: 15000 });
+      await hidden(p, '#s-krieg'); // belastend und nicht gut: bleibt ein Treffer
+      assert.ok(await visible(p, '#s-abzug'));
+      assert.deepEqual(await p.evaluate(() => window.__weg.filter((id) => id === 's-abzug')), [], 'gute Nachricht war zwischendurch ausgeblendet');
+      assert.ok(await p.evaluate(() => window.__weg.includes('s-krieg')), 'Beobachtung greift nicht');
+      await p.close();
+      await setSettings(sw, { positiveShow: false, positiveLevel: 'mittel' });
+    });
+
     await step('Gute Nachricht trotz gesperrtem Thema wird gezeigt, schlechte bleibt unscharf', async () => {
       await setSettings(sw, { semantic: false, presets: ['krieg', 'tod'], positiveShow: true, positiveLevel: 'mittel' });
       await page.reload();
