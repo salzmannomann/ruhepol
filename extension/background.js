@@ -76,8 +76,9 @@ async function cachePut(url, text) {
 async function cacheClear() {
   const idx = await loadCacheIndex();
   const all = await chrome.storage.local.get(null);
-  const keys = Object.keys(all).filter((k) => k.startsWith(CACHE_PREFIX) || k.startsWith(VEC_PREFIX));
+  const keys = Object.keys(all).filter((k) => k.startsWith(CACHE_PREFIX) || k.startsWith(VEC_PREFIX) || k === NANO_CACHE_KEY);
   if (keys.length) await chrome.storage.local.remove(keys);
+  nanoCache = null;
   idx.clear();
   recentErrors.clear();
   return keys.length;
@@ -824,6 +825,32 @@ async function nanoCall(msg) {
   }
 }
 
+/*
+ * Urteile von Gemini Nano merken (chrome.storage.local, höchstens NANO_CACHE_MAX, die ältesten fallen
+ * heraus). Im Aufdeck-Protokoll war mehr als jedes dritte Urteil eine Wiederholung desselben Textes
+ * (Seite neu geladen, Teaser auf mehreren Seiten), und jedes kostete im Median 6–8 s Rechenzeit.
+ * Der Schlüssel enthält die Vorgaben (Themen, Wünsche): Ändern sie sich, gilt ein altes Urteil nicht mehr.
+ */
+const NANO_CACHE_KEY = 'nanoCache';
+const NANO_CACHE_MAX = 600;
+let nanoCache = null; // Map: Schlüssel -> [harmlos 0/1, Zeit]
+
+async function nanoCacheLoad() {
+  if (!nanoCache) {
+    const raw = (await chrome.storage.local.get(NANO_CACHE_KEY))[NANO_CACHE_KEY];
+    nanoCache = new Map(raw && typeof raw === 'object' ? Object.entries(raw) : []);
+  }
+  return nanoCache;
+}
+
+async function nanoCacheSave() {
+  if (nanoCache.size > NANO_CACHE_MAX) {
+    const old = [...nanoCache.entries()].sort((a, b) => a[1][1] - b[1][1]).slice(0, nanoCache.size - NANO_CACHE_MAX + 50);
+    for (const [k] of old) nanoCache.delete(k);
+  }
+  await chrome.storage.local.set({ [NANO_CACHE_KEY]: Object.fromEntries(nanoCache) });
+}
+
 function nanoJudge(texts) {
   const p = nanoChain.then(async () => {
     const settings = await SFSettings.load();
@@ -831,7 +858,22 @@ function nanoJudge(texts) {
     const names = SFPresets.PRESETS.filter((p) => settings.presets.includes(p.id)).map((p) => p.name);
     const ctx = { topics: names.concat(settings.keywords.slice(0, 30)), wishNo: settings.wishNo, wishYes: settings.wishYes };
     const { nanoFake } = await chrome.storage.local.get('nanoFake'); // nur automatische Tests
-    return nanoCall({ type: 'nanoJudge', texts: texts.map((t) => String(t).slice(0, 1200)), ctx, fake: !!nanoFake });
+    texts = texts.map((t) => String(t).slice(0, 1200));
+    // Schon beurteilt? Postingzähler, Uhrzeiten u. Ä. ändern das Urteil nicht (bereinigter Text als Schlüssel).
+    const cache = await nanoCacheLoad();
+    const ctxKey = hashText(JSON.stringify(ctx));
+    const keys = texts.map((t) => hashText(ctxKey + '\n' + (SFSemantic.cleanText(t) || t)));
+    const harmless = keys.map((k) => (cache.has(k) ? cache.get(k)[0] === 1 : null));
+    const todo = harmless.map((h, i) => (h === null ? i : -1)).filter((i) => i >= 0);
+    if (!todo.length) return { ok: true, harmless, cached: texts.length };
+    const res = await nanoCall({ type: 'nanoJudge', texts: todo.map((i) => texts[i]), ctx, fake: !!nanoFake });
+    if (!res || !res.ok) return res;
+    todo.forEach((i, j) => {
+      harmless[i] = !!res.harmless[j];
+      cache.set(keys[i], [harmless[i] ? 1 : 0, Date.now()]);
+    });
+    nanoCacheSave().catch(() => {});
+    return { ok: true, harmless, cached: texts.length - todo.length };
   });
   nanoChain = p.catch(() => {});
   return p.catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
@@ -867,7 +909,7 @@ function semScore(texts, prio) {
 }
 
 /** Gute Nachrichten trotz gesperrtem Thema: Ton der Texte bestimmen. */
-function toneScore(texts) {
+function toneScore(texts, prio) {
   return serialSem(async () => {
     const settings = await SFSettings.load();
     if (!settings.positiveShow) return { ok: false, error: 'aus' };
@@ -890,7 +932,7 @@ function toneScore(texts) {
     // umdrehen. Derselbe Text liegt meist schon vom Bedeutungs-Filter im Zwischenspeicher.
     const vecs = await embedTexts(model, texts.map((t) => SFSemantic.cleanText(String(t).slice(0, 600)) || String(t).slice(0, 600)));
     return { ok: true, results: vecs.map((v) => SFSemantic.tone(v, pairs, model, settings.positiveLevel, ex)) };
-  }).catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
+  }, prio).catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
 }
 
 /** Beispiele für gute und belastende Meldungen als Vektoren (nur für Modelle mit TONE_KNN). */
@@ -1150,7 +1192,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       semScore(Array.isArray(msg.texts) ? msg.texts.slice(0, 32) : [], !!msg.prio).then(sendResponse);
       return true;
     case 'toneScore':
-      toneScore(Array.isArray(msg.texts) ? msg.texts.slice(0, 32) : []).then(sendResponse);
+      toneScore(Array.isArray(msg.texts) ? msg.texts.slice(0, 32) : [], !!msg.prio).then(sendResponse);
       return true;
     case 'nanoJudge':
       nanoJudge(Array.isArray(msg.texts) ? msg.texts.slice(0, 8) : []).then(sendResponse);

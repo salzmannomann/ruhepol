@@ -82,24 +82,50 @@
     return lines.join('\n');
   }
 
+  /*
+   * Die Sitzung mit den Vorgaben bleibt für weitere Anfragen bestehen (bis 1.31.0 für jede Anfrage
+   * neu angelegt und wieder verworfen). Im Aufdeck-Protokoll dauerte ein Urteil im Median 6–8 s.
+   * Nach einigen Minuten ohne Anfrage wird sie freigegeben.
+   */
+  const JUDGE_IDLE_MS = 3 * 60 * 1000;
+  let judgeBase = null; // { system, session, timer }
+
+  function dropJudgeSession() {
+    if (!judgeBase) return;
+    clearTimeout(judgeBase.timer);
+    try { judgeBase.session.destroy(); } catch (_) { /* schon weg */ }
+    judgeBase = null;
+  }
+
+  async function judgeSession(system) {
+    if (judgeBase && judgeBase.system !== system) dropJudgeSession(); // Einstellungen geändert
+    if (!judgeBase) judgeBase = { system, session: await createSession(system), timer: null };
+    clearTimeout(judgeBase.timer);
+    judgeBase.timer = setTimeout(dropJudgeSession, JUDGE_IDLE_MS);
+    return judgeBase.session;
+  }
+
   /** Liefert je Text true (harmlos) / false (belastend). */
   async function judge(texts, ctx) {
-    const base = await createSession(judgeSystem(ctx));
+    const system = judgeSystem(ctx);
     const out = [];
-    try {
-      for (const text of texts) {
-        const s = await base.clone(); // jeder Text für sich, ohne Verlauf der vorigen
+    for (const text of texts) {
+      let s = null;
+      try {
         try {
-          const r = parse(await s.prompt(String(text).slice(0, 1200), { responseConstraint: JUDGE_SCHEMA }));
-          out.push(r.urteil === 'harmlos');
+          s = await (await judgeSession(system)).clone(); // jeder Text für sich, ohne Verlauf der vorigen
         } catch (_) {
-          out.push(false); // unklare Antwort: unscharf lassen
-        } finally {
-          s.destroy();
+          dropJudgeSession(); // Sitzung von Chrome verworfen: einmal neu anlegen
+          s = await (await judgeSession(system)).clone();
         }
+        const r = parse(await s.prompt(String(text).slice(0, 1200), { responseConstraint: JUDGE_SCHEMA }));
+        out.push(r.urteil === 'harmlos');
+      } catch (e) {
+        if (!judgeBase) throw e; // Modell gar nicht verfügbar
+        out.push(false); // unklare Antwort: unscharf lassen
+      } finally {
+        if (s) try { s.destroy(); } catch (_) { /* egal */ }
       }
-    } finally {
-      base.destroy();
     }
     return out;
   }

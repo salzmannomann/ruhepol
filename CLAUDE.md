@@ -83,6 +83,8 @@ Prüfsumme stehen in `tools/HIER-MODELL-ABLEGEN.txt` (liegt jeder ZIP bei).
   `.vergleich/protokoll/labels.js` (B/G/N/H, nur lokal) je Klasse. Jede Änderung am Ton daran messen.
 - `spaet.mjs` – zählt auf echten Seiten beim Wiederbesuch, wie oft ein Bild sichtbar scharf war, bevor sein
   Teaser unscharf wurde (Aufblitzen), und die Protokoll-Einträge „spät“.
+- `aufdeckzeit.mjs` – wie lange ein Treffer unscharf bleibt, bis Gegenprüfung oder „gute Nachricht“ ihn wieder
+  zeigen (aus dem Protokoll der Seite). Dieselbe Auswertung am Protokoll des Nutzers: Schritte im `verlauf`.
 
 Messungen schwanken (Seiten ändern sich, wenige Treffer je Seite): Stände abwechselnd laden, mehrere
 Durchgänge, Mediane vergleichen, Rauschen im README benennen.
@@ -99,7 +101,7 @@ bewertet) mit Grund, Liste, Text, Entscheidungsverlauf, Seitenausschnitt, Versio
 Zähler je Seite und Tag. Daraus Fehlfälle ableiten, als neutrale Testfälle nachbauen, messen.
 Inhalte daraus nie ins Repo.
 
-## Offene Ideen (Stand 1.31.0)
+## Offene Ideen (Stand 1.31.1)
 
 Erledigt bis 1.30.9 (README): Texterkennung doppelt so schnell (PPM), Schlagwortprüfung, KI-Vorrang für
 wartende Bilder, weniger Neuvermessen; ein Bild braucht ~0,5 s bis scharf. Verworfen: Tesseract-Vorstufe,
@@ -113,6 +115,8 @@ Nachrichten“ mit Beispielvergleich, Abbildung gehört zur Teaser-Karte, Ausnah
 2. **Gute Nachrichten besser erkennen:** Nur etwa ein Drittel der wirklich guten Meldungen wird gezeigt. Das
    kleine Modell trennt Ton schlecht; mehr Beispiele oder Gemini Nano als Zweitmeinung (nur auf dem Rechner
    des Nutzers messbar). Immer an `tools/protokoll-ton.mjs` messen: belastende gezeigt muss 0 bleiben.
+   Dort auch prüfen, ob die Nano-Änderungen aus 1.31.1 wirken (Urteile merken, Sitzung wiederverwenden):
+   Zeit „gegenpruefung“ → „nano“ im Verlauf, vorher Median 7,8 s.
 3. **KI-Treffer erst nach der Ton-Prüfung unscharf?** Derzeit wird ein KI-Treffer unscharf und als gute
    Nachricht gleich wieder scharf (sichtbarer Wechsel); beide Entscheidungen ließen sich zusammenlegen.
 4. **KI auf der Grafikkarte (WebGPU)** und **KI-Threads bei 8+ Kernen:** nur auf dem Mac des Nutzers messbar

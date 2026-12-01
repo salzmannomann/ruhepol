@@ -1482,6 +1482,24 @@
     return !NO_TONE_REASONS.has(kw) && kw !== 'Bedeutung' && !String(kw).startsWith('gelernt');
   }
 
+  /**
+   * Nächstes Paket für Gegenprüfung bzw. Ton: sichtbare Treffer zuerst, in kleinem Paket und mit
+   * Vorrang im Hintergrund. Sie sind schon unscharf; bis 1.31.0 warteten sie hinter der KI-Bewertung
+   * aller übrigen Teaser (Aufdeck-Protokoll: Fehltreffer im Median 0,6 s, jeder vierte über 2 s unscharf).
+   */
+  function takeVisibleFirst(queue) {
+    const live = [];
+    for (const b of queue) {
+      if (b.isConnected && b.dataset.sfHit && !b.dataset.sfRevealed) live.push(b);
+      else queue.delete(b);
+    }
+    const visible = live.filter(inView);
+    const prio = visible.length > 0;
+    const blocks = (prio ? visible : live).slice(0, prio ? SEM_PRIO_BATCH : SEM_BATCH);
+    for (const b of blocks) queue.delete(b);
+    return { blocks, prio };
+  }
+
   function scheduleVeto() {
     if (!vetoTimer) vetoTimer = setTimeout(() => { vetoTimer = null; flushVeto(); }, 150);
   }
@@ -1489,18 +1507,13 @@
   /** Doppeldeutige Treffer (z. B. „Schüsse“ beim Fußball) wieder aufdecken, wenn klar harmlos. */
   async function flushVeto() {
     if (vetoBusy || !vetoQueue.size || !active || semUnavailable) return;
-    const blocks = [];
-    for (const b of vetoQueue) {
-      vetoQueue.delete(b);
-      if (b.isConnected && b.dataset.sfHit && !b.dataset.sfRevealed) blocks.push(b);
-      if (blocks.length >= SEM_BATCH) break;
-    }
+    const { blocks, prio } = takeVisibleFirst(vetoQueue);
     if (!blocks.length) return;
     vetoBusy = true;
     const gen = generation;
     let res = null;
     try {
-      res = await withTimeout(chrome.runtime.sendMessage({ type: 'semScore', texts: blocks.map((b) => blockText(b).slice(0, 600)) }), 120000);
+      res = await withTimeout(chrome.runtime.sendMessage({ type: 'semScore', prio, texts: blocks.map((b) => blockText(b).slice(0, 600)) }), 120000);
     } catch (_) { /* bleibt unscharf */ }
     vetoBusy = false;
     // Veraltete Antwort (Einstellungen geändert): Warteschlange trotzdem weiter abarbeiten.
@@ -1533,19 +1546,21 @@
 
   /* ---------------- Zweite Meinung: Chromes eingebautes Modell (Gemini Nano) ---------------- */
 
-  const NANO_BATCH = 4;
   const nanoQueue = new Set();
   let nanoBusy = false;
   let nanoUnavailable = false; // Modell fehlt: auf dieser Seite nicht weiter fragen
 
   async function flushNano() {
     if (nanoBusy || !nanoQueue.size || !active || nanoUnavailable) return;
-    const blocks = [];
+    // Sichtbare zuerst und einzeln: Jedes Urteil wirkt sofort. Bis 1.31.0 kamen bis zu vier Texte in
+    // ein Paket, und der erste wurde erst mit dem letzten wieder sichtbar.
+    const live = [];
     for (const b of nanoQueue) {
-      nanoQueue.delete(b);
-      if (b.isConnected && b.dataset.sfHit && !b.dataset.sfRevealed) blocks.push(b);
-      if (blocks.length >= NANO_BATCH) break;
+      if (b.isConnected && b.dataset.sfHit && !b.dataset.sfRevealed) live.push(b);
+      else nanoQueue.delete(b);
     }
+    const blocks = [live.find(inView) || live[0]].filter(Boolean);
+    for (const b of blocks) nanoQueue.delete(b);
     if (!blocks.length) return;
     nanoBusy = true;
     const gen = generation;
@@ -1603,18 +1618,13 @@
 
   async function flushTone() {
     if (toneBusy || !toneQueue.size || !active) return;
-    const blocks = [];
-    for (const b of toneQueue) {
-      toneQueue.delete(b);
-      if (b.isConnected && b.dataset.sfHit && !b.dataset.sfRevealed) blocks.push(b);
-      if (blocks.length >= SEM_BATCH) break;
-    }
+    const { blocks, prio } = takeVisibleFirst(toneQueue);
     if (!blocks.length) return;
     toneBusy = true;
     const gen = generation;
     let res = null;
     try {
-      res = await withTimeout(chrome.runtime.sendMessage({ type: 'toneScore', texts: blocks.map((b) => blockText(b).slice(0, 600)) }), 120000);
+      res = await withTimeout(chrome.runtime.sendMessage({ type: 'toneScore', prio, texts: blocks.map((b) => blockText(b).slice(0, 600)) }), 120000);
     } catch (_) { /* bleibt unscharf */ }
     toneBusy = false;
     // Veraltete Antwort (Einstellungen geändert): Warteschlange trotzdem weiter abarbeiten.
@@ -2232,6 +2242,7 @@
       // Eigene Schlagwörter: nur ein „Will ich trotzdem sehen“-Wunsch darf sie aufdecken.
       if (ownMatcher && !ownMatcher.empty && ownMatcher.find(blockText(block))) block.__sfOwn = true;
       vetoQueue.add(block);
+      watchView(block);
       scheduleVeto();
     }
     // Gute Nachrichten trotz Thema: Ton nachträglich prüfen (bleibt bis dahin unscharf).
@@ -2239,6 +2250,7 @@
     if (settings.positiveShow && !toneUnavailable && !opts.noTone && !NO_TONE_REASONS.has(kw) &&
       !(ownMatcher && !ownMatcher.empty && ownMatcher.find(blockText(block)))) {
       toneQueue.add(block);
+      watchView(block);
       scheduleTone();
     }
     // Bereits markierte Treffer im Inneren zählen nicht doppelt.

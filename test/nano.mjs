@@ -83,6 +83,47 @@ async function main() {
       assert.equal(await blurred(page, '#n-klar'), true);
     });
 
+    await step('Chrome-Modell: Urteile werden gemerkt, die Sitzung wird wiederverwendet', async () => {
+      const r = await sw.evaluate(async () => {
+        const t = () => performance.now();
+        const texts = ['Krieg und Konzert am See', 'Krieg und Theater am See'];
+        const a = await nanoJudge(texts);
+        let t0 = t();
+        const b = await nanoJudge(['Krieg und Oper statt Konzert']); // neuer Text: Modell rechnet, Sitzung besteht schon
+        const neu = t() - t0;
+        t0 = t();
+        const c = await nanoJudge(texts); // schon beurteilt
+        const wieder = t() - t0;
+        const d = await nanoJudge(['12 Postings Krieg und Konzert am See']); // nur der Postingzähler ist anders
+        return { a, b, c, d, neu, wieder };
+      });
+      assert.deepEqual(r.a.harmless, [true, false]);
+      assert.deepEqual(r.c.harmless, [true, false]);
+      assert.equal(r.c.cached, 2, 'zweite Anfrage wurde neu berechnet');
+      assert.equal(r.d.cached, 1, 'Postingzähler führt zu neuer Berechnung');
+      assert.ok(r.wieder < 80, `gemerktes Urteil nach ${Math.round(r.wieder)} ms`);
+      // Ersatzmodell: Sitzung anlegen 400 ms, Urteil 100 ms. Bis 1.31.0 wurde für jede Anfrage eine angelegt.
+      assert.ok(r.neu < 350, `neues Urteil nach ${Math.round(r.neu)} ms`);
+    });
+
+    await step('Chrome-Modell: Urteile wirken einzeln, nicht erst mit dem ganzen Paket', async () => {
+      await sw.evaluate(async () => { await chrome.storage.local.remove('nanoCache'); nanoCache = null; });
+      const p = await ctx.newPage();
+      await p.addInitScript(() => {
+        window.__nanoAt = {};
+        new MutationObserver((recs) => {
+          for (const r of recs) if (r.target.dataset.sfNano && !window.__nanoAt[r.target.id]) window.__nanoAt[r.target.id] = performance.now();
+        }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-sf-nano'] });
+      });
+      await p.goto(srv.base + '/nano.html');
+      await p.waitForFunction(() => window.__nanoAt['n-konzert2'] && window.__nanoAt['n-konzert3'], null, { timeout: 20000 });
+      const at = await p.evaluate(() => window.__nanoAt);
+      // Zwischen zwei Urteilen liegt mindestens eines (100 ms). Bis 1.31.0 kamen alle nach dem ersten
+      // gemeinsam in ein Paket und wurden gleichzeitig sichtbar.
+      assert.ok(Math.abs(at['n-konzert3'] - at['n-konzert2']) >= 60, JSON.stringify(at));
+      await p.close();
+    });
+
     await step('Zweite Meinung abgeschaltet → Grenzfall bleibt unscharf', async () => {
       await setSettings(sw, { nanoCheck: false });
       await page.reload();

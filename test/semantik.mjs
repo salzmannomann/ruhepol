@@ -46,8 +46,9 @@ async function main() {
 
     await step('KI-Teaser mit Bild: Bild wird nicht scharf, bevor die KI über den Teaser entschieden hat', async () => {
       const p = await ctx.newPage();
-      // Langsame KI nachstellen (wie auf großen Seiten): jede KI-Anfrage 6 s verzögern.
-      await sw.evaluate(() => { globalThis.__semDelay = 6000; });
+      // Langsame KI nachstellen (wie auf großen Seiten): jede KI-Anfrage 3 s verzögern. (Nicht länger:
+      // Zwei Anfragen hintereinander müssen unter den 8 s bleiben, nach denen ein Bild spätestens frei wird.)
+      await sw.evaluate(() => { globalThis.__semDelay = 3000; });
       await p.addInitScript(() => {
         window.__early = [];
         new MutationObserver((recs) => {
@@ -88,6 +89,26 @@ async function main() {
         return done;
       });
       assert.deepEqual(order, ['vorrang true', 'gross true']);
+    });
+
+    await step('Ton-Prüfung eines sichtbaren Treffers hat Vorrang vor einem großen Paket', async () => {
+      await setSettings(sw, { positiveShow: true });
+      const order = await sw.evaluate(async () => {
+        for (let i = 0; i < 200 && (semRunning || semJobs.length); i++) await new Promise((r) => setTimeout(r, 25));
+        semCache.clear();
+        const big = Array.from({ length: 48 }, (_, i) => `Verein ${i} lädt zum Sommerfest am Dorfplatz Nummer ${i}`);
+        const done = [];
+        globalThis.__semDelay = 1500;
+        const a = semScore(big, false).then((r) => done.push('gross ' + r.ok));
+        for (let i = 0; i < 400 && semJobs.length; i++) await new Promise((r) => setTimeout(r, 10));
+        globalThis.__semDelay = 0;
+        // Sichtbarer, schon unscharfer Treffer: Seine Ton-Prüfung soll nicht hinter dem Paket warten (bis 1.31.0 schon).
+        const b = toneScore(['Waffenstillstand hält: Frieden und Einigung'], true).then((r) => done.push('ton ' + r.ok));
+        await Promise.all([a, b]);
+        return done;
+      });
+      await setSettings(sw, { positiveShow: false });
+      assert.deepEqual(order, ['ton true', 'gross true']);
     });
 
     await step('Ohne Schlagwort: Klima-Artikel über Themen-Beschreibung erkannt', async () => {

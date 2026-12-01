@@ -836,6 +836,49 @@ zählen weiterhin nicht zum Artikel. Der Bedeutungs-Filter hält auf Stufe „mi
 Kurzmeldungen für belastend; dafür braucht es die eingestuften Teaser (`test/fixtures/real-headlines.json`)
 für eine neue Abstimmung.
 
+### Fehltreffer schneller wieder sichtbar (1.31.1)
+
+Die Zeitstempel im Aufdeck-Protokoll (Schritte je Eintrag, November 2026) zeigen, wo im Alltag noch Zeit
+liegt: nicht mehr bei den Bildern, sondern bei Meldungen, die ein Schlagwort unscharf macht und die danach
+automatisch wieder gezeigt werden.
+
+| unscharf → wieder gezeigt (Protokoll) | Einträge | Median | 75 % | 90 % |
+|---|---|---|---|---|
+| Gegenprüfung | 113 | 0,57 s | 2,1 s | 3,2 s |
+| gute Nachricht nach Schlagwort-Treffer | 342 | 1,15 s | | 4,7 s |
+| Gemini Nano | 109 | 8,7 s | 17,1 s | 22,1 s |
+
+**Gegenprüfung und Ton mit Vorrang.** Beide Anfragen stellten sich im Hintergrund hinter die KI-Bewertung
+aller übrigen Teaser der Seite. Jetzt gehen sichtbare Treffer zuerst, in kleinem Paket und mit Vorrang
+(wie schon die Teaser, auf die ein Bild wartet). Gemessen mit Zeitmesspunkten in einem Messstand
+(`tools/vergleich.mjs`, 6 Seiten × 3 Durchgänge wie ein erster Besuch, Stände abwechselnd), Zeit vom
+Unscharfstellen bis zur Entscheidung bei sichtbaren Treffern:
+
+| | 1.31.0 | 1.31.1 |
+|---|---|---|
+| Gegenprüfung (56 / 61 Treffer), Median | 545 ms | 278 ms |
+| Ton (91 / 97 Treffer), Median | 548 ms | 263 ms |
+| 90 % | 1,17 / 1,20 s | 0,99 / 1,15 s |
+
+Am deutlichsten auf orf.at (582 → 193 ms), krone.at (866 → 384 ms) und heute.at (452 → 245 ms); auf
+kurier.at und nachrichten.at gab es je Aufruf nur 1–3 sichtbare Treffer, dort streuen die Werte in beide
+Richtungen. Nicht sichtbare Treffer warten dafür etwas länger (Median 0,74 → 1,06 s). Bilder (0,82 →
+0,80 s) und KI-Erkennung sichtbarer Teaser (0,99 → 0,92 s) unverändert. `tools/aufdeckzeit.mjs` misst
+dieselbe Zeit aus dem Protokoll der Seite (nach den Ausnahmen aus 1.31.0 nur noch wenige Fälle je Seite).
+
+**Gemini Nano.** Auf dem Testrechner gibt es das Modell nicht; gemessen ist deshalb, was das Protokoll
+hergibt, und geprüft wird mit dem Ersatzmodell (`test/nano.mjs`):
+- **Urteile merken:** Von 109 protokollierten Urteilen waren 39 Wiederholungen desselben Textes (Seite
+  neu geladen, Teaser auf mehreren Seiten); jedes kostete im Median 6–8 s. Urteile liegen jetzt in
+  `chrome.storage.local` (höchstens 600, Schlüssel aus Vorgaben und bereinigtem Text; „Cache leeren“
+  löscht sie mit).
+- **Sitzung wiederverwenden:** Bisher wurde für jede Anfrage eine neue Sitzung mit den Vorgaben angelegt
+  und wieder verworfen. Sie bleibt jetzt drei Minuten bestehen.
+- **Einzeln, Sichtbares zuerst:** Bisher kamen bis zu vier Texte in ein Paket, und alle wurden erst mit
+  dem letzten Urteil sichtbar.
+
+Wie viel das auf dem Rechner mit Gemini Nano bringt, zeigt das nächste Protokoll (Schritt „nano“).
+
 ### Gesamtvergleich der Geschwindigkeit (1.30.2)
 
 Bis 1.30 wurde jede Änderung nur gegen die Version davor gemessen. Ein Gesamtvergleich gegen 1.21
