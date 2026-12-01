@@ -964,6 +964,77 @@ Im Hintergrund selbst dauern die Anfragen gleich lang oder kürzer.
 Test: `test/semantik.mjs` („KI-Treffer mit gutem Ton wird gar nicht erst ausgeblendet“), schlägt mit dem
 alten Stand fehl.
 
+### Wortlisten und Bedeutungs-Filter an frischen Teasern nachgeschärft (1.31.4)
+
+Grundlage sind zwei Sammlungen frischer Teaser vom 1. Dezember 2026 (`tools/teaser-sammeln.mjs`), jeweils
+eine Zufallsstichprobe von Hand eingestuft, ohne die Entscheidung von Ruhepol zu sehen:
+- **Sammlung 1:** 1425 Teaser von orf.at, derStandard, Kurier, Krone, Heute, OÖN, Presse, Kleine Zeitung;
+  600 eingestuft (103 belastend, 417 unbedenklich, 80 Grenzfälle).
+- **Sammlung 2:** 2076 Teaser von elf anderen Medien (SN, VOL, TT, MeinBezirk, Puls 24, oe24, Vienna.at,
+  NÖN, Spiegel, SZ, NZZ, Profil, Futurezone) und aus Sport- und Kulturrubriken; 300 eingestuft (44 / 219 /
+  37).
+
+Ausgangslage (alle Themen, Stufe „mittel“): Von den 147 belastenden Teasern rutschten 15 durch (weder
+Schlagwort noch KI), von den 636 unbedenklichen wurden 53 unscharf.
+
+**1. Wortlisten.** Viele durchgerutschte Meldungen scheiterten an fehlenden Wortformen: „insolvent“ neben
+„Insolvenz“, „Millionenpleite“, „Großbrände“ (Mehrzahl), „stand in Flammen“, „ist tot“, „beigesetzt“,
+„ausgeraubt“, „überfallen“, „Schlägerei“, „verprügelt“, „erpresst“, „schwer verletzt“,
+„lebensgefährlich“, Krebsarten, HIV/Aids, „Masernausbruch“, „an der Front“. Ergänzt in sieben Listen
+(`lib/presets.js`, jeweils mit „Ergänzt 1.31.4“ markiert), gemessen mit `tools/listen-vergleich.mjs`:
+
+| belastende Teaser mit Schlagwort-Treffer | vorher | nachher |
+|---|---|---|
+| Sammlung 1 (aus ihr stammen die Wörter) | 67 von 103 | 96 von 103 |
+| Sammlung 2, erste Runde (unabhängige Probe) | 21 von 44 | 27 von 44 |
+| Sammlung 2, nach einer zweiten Runde mit Wörtern aus ihr | | 37 von 44 |
+| unbedenkliche mit Schlagwort-Treffer, Sammlung 1 / 2 | 14 von 417 / 5 von 219 | 15 von 417 / 5 von 219 |
+
+Der eine neue Fehltreffer ist ein Interview über „Arbeitsunfälle“ (Versicherung). Unter den übrigen rund
+2500 nicht eingestuften Teasern kamen 44 Treffer dazu, alle zum Thema. Zweite Runde: „…unfall“
+(Arbeitsunfall, Alkoholunfälle), „Lebensgefahr“, „lichterloh“, „Brandanschlag“, „Gewalttäter“,
+„Misshandlung“, „in die Pleite“, „IS-Anhänger“, „…sexismus“.
+
+Bewusst **nicht** aufgenommen (würden Harmloses treffen): „Pleite“ und „…pleite“ (im Sport Niederlage:
+„Heimpleite“), „…anschlag“ („Kostenvoranschlag“), „…lawine“ („Kostenlawine“), „Requiem“ (Konzerte),
+„Brände“ (Schnäpse), „verunglückt“ („verunglückte Formulierung“). Testfälle in `test/match.test.mjs`.
+
+**2. Bedeutungs-Filter.** Die KI hielt 41 der 636 unbedenklichen Teaser für belastend, fast alles Meldungen
+aus Wirtschaft, Arbeitswelt, Justiz, Politik und Unterhaltung ohne Not (Warnstreik, Börse, Klage zwischen
+Konzernen, Rechnungshofkritik, Trainerwechsel, Fernsehkritik). Dafür gibt es zehn neutrale Vergleichstexte
+mehr (`NEUTRAL` in `lib/semantic.js`), und die Schwellen sind so gesenkt, dass gleich viel Belastendes
+erkannt wird wie vorher. Gerechnet in der Erweiterung selbst (`tools/ki-vergleich.mjs`; in Node weichen
+Grenzfälle leicht ab, dort nur zum Vorsortieren: `tools/ki-abstimmung.mjs`):
+
+| Stufe „mittel“, beide Sammlungen (147 belastend / 636 unbedenklich) | 1.31.3 | 1.31.4 |
+|---|---|---|
+| belastende mit Schlagwort-Treffer | 88 | 133 |
+| belastende, die die KI erkennt | 110 | 114 |
+| **durchgerutscht** (weder Schlagwort noch KI) | 15 (10 %) | 3 (2 %) |
+| unbedenkliche, von der KI unscharf | 41 | 31 |
+| **unbedenkliche unscharf** (KI oder Schlagwort) | 53 (8,3 %) | 46 (7,2 %) |
+| Gegenprüfung zeigt belastende Schlagwort-Treffer wieder | 1 von 88 | 1 von 133 |
+
+Je Stufe (durchgerutscht · unbedenkliche unscharf): vorsichtig 22 · 40 → 7 · 35, mittel 15 · 53 → 3 · 46,
+stark 10 · 61 → 3 · 50. In Sammlung 2 allein (andere Medien): durchgerutscht 5 → 2 von 44, unbedenkliche
+unscharf 13 → 12 von 219 – dort kommt der Gewinn fast ganz von der besseren Erkennung. Zeitlich unabhängige
+Probe aus dem Aufdeck-Protokoll vom November (99 KI-Treffer, die als gute Nachricht gezeigt und von Hand
+eingestuft wurden): Fehltreffer weiterhin KI-Treffer 62 → 49 von 68, belastende 16 → 16 von 17.
+`npm run kalibrieren` (selbst geschriebene Schlagzeilen) unverändert: 20 von 20 erkannt, 1 von 22
+Fehltreffer.
+
+Neue Schwellen (Mittel aus „Themen − neutral“ und Beispielvergleich): vorsichtig 0,0135, mittel 0,011,
+stark 0,0095 (vorher 0,0175 / 0,0145 / 0,0125); ohne mitgelieferte Beispiele 0,022 / 0,018 / 0,015.
+
+**Verworfen:** zwei weitere neutrale Texte für Polizei- und Gerichtsmeldungen „ohne Verletzte“ (Alkolenker,
+Diebstahl, Prozess fortgesetzt). Im Protokoll sind das die häufigsten KI-Fehltreffer, aber damit galten
+auch echte Verbrechensmeldungen als harmlos: Die Gegenprüfung hätte 10 statt 1 der 133 belastenden
+Schlagwort-Treffer wieder gezeigt, und bei gleicher Fehltrefferzahl erkannte die KI weniger Belastendes als
+vorher.
+
+**Grenzen:** Die Einstufung stammt von einem Tag und von einer Person; die Schwellen sind an beiden
+Sammlungen eingestellt. Was davon im Alltag ankommt, zeigt das nächste Aufdeck-Protokoll.
+
 ### Neuere Sprachmodelle geprüft (Dezember 2026, verworfen)
 
 Das eingebaute Sprachmodell (`multilingual-e5-small`, 2023, 118 MB) gegen vier neuere, die im Browser
@@ -1509,6 +1580,8 @@ node tools/bilder-vorstufe.mjs deu+eng                  # Tesseract-Zeiten je Bi
 node tools/teaser-sammeln.mjs <Seiten>                   # frische Teaser, wie Ruhepol sie der KI vorlegt → .vergleich/modelle/
 node tools/modelle-vergleich.mjs e5 granite …            # Sprachmodelle an denselben Aufgaben vergleichen (+ modelle-streuung, modelle-zeit)
 node tools/beispiele-alter.mjs                           # helfen echte Teaser als Beispiele über den Tag hinaus?
+node tools/listen-vergleich.mjs HEAD --texte             # Vorschlagslisten: früherer Stand gegen Arbeitsstand an eingestuften Teasern
+VERS=1.31.3,aktuell node tools/ki-vergleich.mjs         # Bedeutungs-Filter je Stand: erkannt, durchgerutscht, Fehltreffer
 node tools/artikel-bereich.mjs <Übersichtsseiten>        # was als „Artikel“ gilt (bewusst geöffnete Artikel), alte/neue Regel
 VERS=1.31.1,aktuell node tools/freigabe.mjs <Artikel>   # was in freigegebenen Artikeln trotzdem unscharf ist
 VERS=1.31.2,aktuell node tools/wechsel.mjs <Seiten>     # sichtbarer Wechsel unscharf → als gute Nachricht wieder scharf

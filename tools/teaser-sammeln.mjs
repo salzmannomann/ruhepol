@@ -44,13 +44,16 @@ const seen = new Set(out.map((x) => x.text.slice(0, 120)));
 for (const url of URLS) {
   await patch();
   const p = await ctx.newPage();
-  try {
-    await p.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
-    await p.waitForTimeout(3000); await consent(p); await p.waitForTimeout(4000);
-    for (let i = 0; i < 12; i++) { await p.mouse.wheel(0, 2500); await p.waitForTimeout(1200); }
-    await p.waitForTimeout(6000);
-  } catch (e) { console.error('Fehler', url, e.message); }
-  await p.close();
+  // Manche Seiten hängen beim Laden oder Schließen: je Seite höchstens 90 s
+  await Promise.race([(async () => {
+    try {
+      await p.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+      await p.waitForTimeout(3000); await consent(p); await p.waitForTimeout(4000);
+      for (let i = 0; i < 12; i++) { await p.mouse.wheel(0, 2500); await p.waitForTimeout(1200); }
+      await p.waitForTimeout(6000);
+    } catch (e) { console.error('Fehler', url, e.message); }
+  })(), new Promise((r) => setTimeout(r, 90000))]);
+  p.close().catch(() => {});
   const rec = await sw.evaluate(() => { const r = globalThis.__rec || []; globalThis.__rec = []; return r; }).catch(() => []);
   let n = 0;
   for (const r of rec) {

@@ -567,3 +567,37 @@ test('Vorschlagslisten: Zusammensetzungen ohne Unglück treffen nicht (Zeichnung
     assert.ok(m.find(t), t);
   }
 });
+
+test('Vorschlagslisten: weitere Wortformen (insolvent, Millionenpleite, Großbrände, …unfall, Krebsarten, „ist tot“)', () => {
+  const P = require('../extension/lib/presets.js');
+  const m = compile(P.termsFor(P.ALL_IDS), { allow: P.ALLOW, allowRe: P.ALLOW_RE });
+  // Bis 1.31.3 ohne Treffer (frische Teaser 12/2026: als belastend eingestuft, aber kein Listenwort passte)
+  for (const t of ['Traditionsbetrieb ist insolvent', 'Millionenpleite eines Möbelhändlers', 'Lokal schlitterte in die Pleite', 'Sanierungsverfahren eröffnet',
+    'Zwei Großbrände in einer Nacht', 'Dachstuhl stand in Flammen', 'Scheune brannte lichterloh', 'Nach Arbeitsunfall ins Spital geflogen',
+    'Radfahrer schwer verletzt', 'Fußgängerin schwebt in Lebensgefahr', 'Verletzte den Bruder lebensgefährlich', 'Wanderer wurde tot gefunden',
+    'Altbürgermeister im Familiengrab beigesetzt', 'Mann auf offener Straße ausgeraubt', 'Seniorin in ihrer Wohnung überfallen', 'Passant mit Stichwunde gefunden',
+    'Schlägerei vor Lokal', 'Massenschlägerei am Bahnhof', 'Jugendlicher verprügelt Mitschüler', 'Paar jahrelang erpresst', 'Nachbarin mit dem Messer bedroht',
+    'Brandanschlag auf Vereinslokal', 'Schilddrüsenkrebs nach Reaktorunglück', 'Neue Zahlen zum Welt-Aids-Tag', 'Zahl der Masernfälle steigt',
+    'Kämpfe an der Front dauern an', 'Vorwürfe wegen Misshandlung im Heim', 'Debatte über Alltagssexismus']) {
+    assert.ok(m.find(t), t);
+  }
+  // Bewusst nicht aufgenommen: „Pleite“ heißt im Sport Niederlage, „…anschlag“ steckt in „Kostenvoranschlag“
+  for (const t of ['Heimpleite gegen den Tabellenführer', 'Bittere Pleite im Derby', 'Kostenvoranschlag für die Sanierung', 'Mozarts Requiem im Konzerthaus',
+    'Feine Brände aus der Region', 'Die Kostenlawine rollt']) {
+    assert.equal(m.find(t), null, t);
+  }
+});
+
+test('Bedeutungs-Filter: neutrale Vergleichstexte für Wirtschaft, Arbeitswelt, Justiz, Politik, Unterhaltung; Schwellen dazu', () => {
+  const N = SEM.NEUTRAL;
+  for (const k of ['Arbeitswelt', 'Börse und Unternehmen', 'Gericht ohne Gewalt', 'Leute und Unterhaltung', 'Außenpolitik und Diplomatie',
+    'Meinung und Debatte', 'Gesundheitswesen und Verwaltung', 'Fußballverein', 'Bildbeschreibung', 'Ratgeber und Alltag']) {
+    assert.ok(N.some((t) => t.startsWith(k + ':')), k);
+  }
+  // Gemessen und verworfen: Polizei- und Gerichtsmeldungen „ohne Verletzte“ als neutral – damit galten echte
+  // Verbrechensmeldungen als harmlos (Gegenprüfung deckte 10 statt 1 von 133 belastenden Schlagwort-Treffern auf).
+  assert.ok(!N.some((t) => /Polizeimeldung|Diebstahl|Alkolenker/.test(t)));
+  const c = SEM.MODELS['Xenova/multilingual-e5-small'];
+  assert.deepEqual(c.comboReal, { vorsichtig: 0.0135, mittel: 0.011, stark: 0.0095 });
+  for (const k of ['combo', 'comboReal']) assert.ok(c[k].vorsichtig > c[k].mittel && c[k].mittel > c[k].stark, k);
+});

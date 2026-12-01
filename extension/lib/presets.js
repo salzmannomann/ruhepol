@@ -49,7 +49,7 @@
         'Krieg', '*krieg', '*kriege', '*krieges', 'kriegs*', 'Luftangriff*',
         'Raketenangriff*', 'Drohnenangriff*', 'Drohnenattacke*', 'Drohnenschlag*', 'Kampfdrohne*', 'Drohne getroffen', 'Drohnen getroffen', 'von Geschossen getroffen', 'ballistische Rakete*', 'Rakete abgefeuert', 'Raketen abgefeuert', 'Marschflugkörper*', 'Raketenbeschuss', 'Beschuss', 'Bombardement*',
         'Bombardierung*', 'Bombenangriff*', 'Invasion', 'Militäroffensive*', 'Gegenoffensive*',
-        'Militärschlag', 'Waffenstillstand*', 'Waffenruhe', 'Kampfhandlungen', 'Frontlinie*',
+        'Militärschlag', 'Waffenstillstand*', 'Waffenruhe', 'Kampfhandlungen', 'Frontlinie*', 'an der Front',
         'Truppen', 'Soldaten', 'Gefechte', 'Genozid', 'Völkermord', 'Gaza*', 'Hamas', 'Hisbollah',
         'Huthi*', 'Atomwaffe*', 'Atomkrieg*', 'Mobilmachung', 'Wehrpflicht', 'Gleitbombe*',
         // Angriffe mit Herkunftsangabe („Tote nach russischen Angriffen“); genaue Formen, damit
@@ -77,7 +77,8 @@
         'Attentat*', 'Attentäter*', 'Amok*', 'Geiselnahme*', 'Geiseln', 'Islamist*', 'Dschihad*',
         'Extremist*', 'Rechtsextrem*', 'Linksextrem*', 'Messerangriff*', 'Messerattacke*',
         'Schießerei*', 'Schüsse auf', 'Schüsse gefallen', 'Schüsse abgegeben', 'Schüsse abgefeuert',
-        'Schusswechsel', 'Schussverletzung*', 'erschossen', 'angeschossen', 'niedergeschossen', 'Schusswaffe*', 'Massaker*', 'Lynchjustiz', 'Lynchmord*', 'gelyncht', 'Gewalttat*', 'Gewaltverbrechen',
+        'Schusswechsel', 'Schussverletzung*', 'erschossen', 'angeschossen', 'niedergeschossen', 'Schusswaffe*', 'Massaker*', 'Lynchjustiz', 'Lynchmord*', 'gelyncht', 'Gewalttat*', 'Gewaltverbrechen', 'Brandanschlag*', 'Brandanschläge*', 'Mordanschlag*', 'Mordanschläge*',
+        'Giftanschlag*', 'Sprengstoffanschlag*', 'IS-Anhänger*', 'IS-Kämpfer*', 'Islamischer Staat', 'Islamischen Staat',
         'Ausschreitung*', 'Krawalle',
       ],
     },
@@ -93,6 +94,11 @@
         'tote Frau', 'toter Mann', 'tote Person', 'toten Frau', 'toten Mann', 'tot aufgefunden', 'Frauenmord*',
         'Bluttat*', 'erstochen', 'erschlagen', 'erwürgt', 'erdrosselt', 'Mordverdacht*', 'Leichenfund*',
         'Tötungsdelikt*', 'Mordermittlung*',
+        // Ergänzt 1.31.4 (frische Teaser 12/2026: als belastend eingestuft, aber ohne Schlagwort-Treffer)
+        'Mordalarm*', 'ausgeraubt', 'überfallen', 'Stichwunde*', 'Stichverletzung*', 'niedergestochen', 'Messerstich*',
+        'mit Messer bedroht', 'mit dem Messer bedroht', 'Schlägerei*', 'Massenschlägerei*', 'verprügelt*', 'spitalsreif',
+        'krankenhausreif', 'erpresst*', 'Erpressung*', 'Körperverletzung*', 'Morddrohung*', 'mit dem Umbringen', 'Gewalttäter*', 'gewalttätig*',
+        'Rattengift', 'Vergiftung*',
       ],
     },
     {
@@ -103,7 +109,8 @@
         'Missbrauch*', 'missbraucht', 'Kindesmissbrauch*', 'Vergewaltig*', 'sexuelle* Übergriff*',
         'sexuelle* Gewalt', 'sexualisierte* Gewalt', 'sexuelle* Belästigung', 'Femizid*', 'häusliche* Gewalt',
         'Gewalt gegen Frauen', 'Kinderpornograf*', 'Kinderpornograph*', 'Missbrauchsdarstellung*', 'Grooming',
-        'Stalking', 'Kinderschänder*', 'Pädophil*', 'Zwangsprostitution', 'K.-o.-Tropfen', 'Ko-Tropfen',
+        'Stalking', 'Kinderschänder*', 'Pädophil*', 'Zwangsprostitution', 'K.-o.-Tropfen', 'Ko-Tropfen', 'Kindesmisshandlung*', 'misshandelt*',
+        'Misshandlung*', 'Schütteltrauma',
       ],
     },
     {
@@ -118,6 +125,10 @@
         'Großbrand*', 'Brandkatastrophe*', 'Explosion*', 'Hurrikan*', 'Taifun*', 'Tornado*',
         'Wirbelsturm*', 'Dürre*', 'Hitzewelle*', 'Katastrophe*', 'Todesopfer*', 'Tote', 'Toten',
         'Schwerverletzt*', 'Vermisste*', 'Großeinsatz',
+        // Ergänzt 1.31.4: Mehrzahl und Zusammensetzungen von Brand, Verletzungen
+        'Großbrände*', 'in Flammen', 'Wohnhausbrand*', 'Wohnungsbrand*', 'Hausbrand*', 'Bauernhofbrand*',
+        'Dachstuhlbrand*', 'Zimmerbrand*', 'Kellerbrand*', 'Sturzflut*', 'Supersturm*', 'schwer verletzt', 'lebensgefährlich',
+        'Lebensgefahr', 'lichterloh', 'niedergebrannt', 'abgebrannt', '*unfall', '*unfalls', '*unfälle', '*unfällen',
       ],
     },
     {
@@ -127,6 +138,8 @@
       terms: [
         'Tod', 'Todes', 'Todesfall*', 'tödlich*', 'gestorben', 'verstorben*', 'stirbt', 'starb',
         'Trauer*', 'Nachruf*', 'Begräbnis*', 'Beerdigung*', 'Suizid*', 'Selbstmord*', 'Sterbehilfe',
+        // Ergänzt 1.31.4
+        'tot', 'beigesetzt', 'Beisetzung*', 'ums Leben', 'leblos',
       ],
     },
     {
@@ -157,7 +170,7 @@
       terms: [
         'Rassismus', 'rassistisch*', 'Antisemitismus', 'antisemitisch*', 'Hassverbrechen', 'Hasskriminalität',
         'Hassrede', 'Hasspostings', 'Hetze', 'Homophobie', 'homophob*', 'Transfeindlich*', 'Queerfeindlich*',
-        'Sexismus', 'sexistisch*', 'Frauenfeindlich*', 'Misogynie', 'Diskriminierung*', 'diskriminiert',
+        'Sexismus', 'sexistisch*', '*sexismus', 'Frauenfeindlich*', 'Misogynie', 'Diskriminierung*', 'diskriminiert',
         'Fremdenfeindlich*', 'Islamfeindlich*', 'Mobbing', 'Cybermobbing', 'Shitstorm*',
       ],
     },
@@ -178,6 +191,10 @@
         'Corona*', 'Covid*', 'Pandemie*', 'Epidemie*', 'Lockdown*', 'Impfpflicht', 'Vogelgrippe',
         'Schweinepest', 'Masern', 'Mpox', 'Affenpocken', 'Ebola', 'Cholera', 'Krebserkrankung*',
         'Krebstod', 'Seuche*', 'Infektionswelle*', 'Virusvariante*',
+        // Ergänzt 1.31.4: Ausbrüche und Krebsarten
+        'Masern*', 'HIV', 'Aids', 'West-Nil*', 'infiziert', 'Infizierte*', 'Krebsdiagnose*', 'Krebspatient*', 'krebskrank*',
+        'Brustkrebs', 'Lungenkrebs', 'Darmkrebs', 'Hautkrebs', 'Prostatakrebs', 'Schilddrüsenkrebs', 'Blutkrebs', 'Leukämie',
+        'Tumor*', 'Hirntumor*',
       ],
     },
     {
@@ -187,6 +204,11 @@
       terms: [
         'Inflation*', 'Teuerung*', 'Rezession*', 'Wirtschaftskrise*', 'Finanzkrise*', 'Energiekrise*',
         'Firmenpleite*', 'Pleitewelle*', 'pleitegegangen', 'Insolvenz*', 'Konkurs*', 'Stellenabbau*', 'Jobabbau*', 'Kündigungswelle*',
+        // Ergänzt 1.31.4: weitere Wortformen von Insolvenz und Pleite, Stellenstreichungen. „Pleite“ allein und
+        // „…pleite“ nicht: im Sport heißt das Niederlage („Heimpleite“).
+        'insolvent*', 'Millionenpleite*', 'Milliardenpleite*', 'Großpleite*', 'Pleitefirma*', 'Sanierungsverfahren', 'Stellenstreichung*', 'in die Pleite',
+        'Jobs gestrichen', 'Jobs werden gestrichen', 'Stellen gestrichen', 'Stellen werden gestrichen',
+        'Arbeitsplätze gestrichen', 'Arbeitsplätze werden gestrichen', 'Werksschließung*',
         'Massenentlassung*', 'Arbeitslosigkeit', 'Börsencrash*', 'Kurssturz*', 'Kurseinbruch*',
         'Staatsschulden', 'Sparpaket*', 'Strafzoll*', 'Strafzölle*', 'Zollstreit*', 'Handelskrieg*',
       ],

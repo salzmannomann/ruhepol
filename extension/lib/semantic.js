@@ -40,11 +40,14 @@
       // Mit Beispielsammlung (lib/examples.js): Mittel aus „Themen − neutral“ und „3 nächste
       // belastende − 3 nächste harmlose Beispiele“. Abgestimmt an 453 echten Teasern von orf.at
       // und derStandard (Datensatz A), geprüft an 391 frischen (Datensatz B), siehe README.
+      // Seit 1.31.4 zehn neutrale Vergleichstexte mehr (NEUTRAL unten); die Schwellen sind so gesenkt, dass
+      // an 900 frisch eingestuften Teasern (12/2026) gleich viel Belastendes erkannt wird wie vorher
+      // (tools/ki-abstimmung.mjs). Bis 1.31.3: combo 0,026/0,0215/0,019, comboReal 0,0175/0,0145/0,0125.
       examples: true,
-      combo: { vorsichtig: 0.026, mittel: 0.0215, stark: 0.019 },
+      combo: { vorsichtig: 0.022, mittel: 0.018, stark: 0.015 },
       // Zusätzlich mit echten, von Hand eingestuften Teasern (lib/real-vectors.json): abgestimmt
       // auf A, wobei jeder Teaser sich selbst nicht als Beispiel sehen durfte; geprüft auf B.
-      comboReal: { vorsichtig: 0.0175, mittel: 0.0145, stark: 0.0125 },
+      comboReal: { vorsichtig: 0.0135, mittel: 0.011, stark: 0.0095 },
     },
     // Winziges Testmodell (test/make_tiny_model.py), nur für automatische Tests.
     'test/tiny': {
@@ -83,6 +86,19 @@
     'Bildung: Universität, Studium, Forschungsprojekt, Preis, Auszeichnung.',
     'Haustiere: Hunde und Katzen, Hundeschau, Tierheim, die schönsten Tierfotos.',
     'Schule und Bildungspolitik: Lehrer, Schüler, Proteste gegen eine Reform, Bildungsminister.',
+    // Seit 1.31.4, aus den Fehltreffern an frischen Teasern (12/2026) und im Aufdeck-Protokoll: Meldungen aus
+    // Wirtschaft, Arbeitswelt, Justiz, Politik und Unterhaltung ohne Not. Polizei- und Gerichtsmeldungen „ohne
+    // Verletzte“ gehören bewusst nicht dazu: Damit galten echte Verbrechensmeldungen als harmlos (README).
+    'Arbeitswelt: Lohnverhandlungen, Kollektivvertrag, Warnstreik, Gewerkschaft, Tarifeinigung.',
+    'Börse und Unternehmen: Aktien, Anleger, Investoren, Geschäftszahlen, Übernahme, Chiphersteller.',
+    'Gericht ohne Gewalt: Klage, Prozess um Gebühren, Geldstrafe, Wettbewerbsbehörde, Rechnungshof kritisiert Kosten.',
+    'Leute und Unterhaltung: Stars, Interview, Fernsehen, Streaming, Videospiele, Weihnachtsmarkt.',
+    'Außenpolitik und Diplomatie: Staatsbesuch, Gespräche, Regierungsbildung, Gipfeltreffen.',
+    'Meinung und Debatte: Kommentar, Kolumne, Leserbrief, Umfrage zur Regierung.',
+    'Gesundheitswesen und Verwaltung: Wahlarzt, E-Card, Krankenkasse, Reform, Verordnung.',
+    'Fußballverein: Trainerwechsel, Trainer freigestellt, sportliche Talfahrt, neuer Sportdirektor.',
+    'Bildbeschreibung: Ein Mann und eine Frau sprechen miteinander, Kinder im Klassenzimmer, Tiere auf einer Wiese.',
+    'Ratgeber und Alltag: Tipps, besser leben, Gewohnheiten, Einkaufen, Rabatte, Weihnachtsbeleuchtung.',
   ];
 
   /*
