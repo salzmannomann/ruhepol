@@ -3,6 +3,7 @@
 // (Feld incl, z. B. „Datei match.js“ = Schlagwortabgleich). Braucht Internet.
 //   tools/versionen.sh 1.29.3 aktuell
 //   VERS=1.29.3,aktuell ROUNDS=3 node tools/profil.mjs https://www.derstandard.at https://kurier.at
+// LOG=1 schaltet Aufdeck-Protokoll und Stichprobe ein.
 import { chromium } from 'playwright';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -26,7 +27,8 @@ for (const v of VERS) {
     args: ['--disable-quic', `--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--ignore-certificate-errors'] });
   let sw = ctx.serviceWorkers().find((w) => w.url().startsWith('chrome-extension://')); while (!sw) { const w = await ctx.waitForEvent('serviceworker'); if (w.url().startsWith('chrome-extension://')) sw = w; }
   for (let i = 0; i < 100; i++) { const k = await sw.evaluate(async () => Object.keys(await chrome.storage.sync.get(null))).catch(() => []); if (k.includes('onError')) break; await new Promise((r) => setTimeout(r, 50)); }
-  await sw.evaluate(async () => { await chrome.storage.local.remove('semModel'); await chrome.storage.sync.set({ semantic: true, semanticVeto: true, positiveShow: true, nanoCheck: false, display: 'blur' }); });
+  // LOG=1: mit Aufdeck-Protokoll und Stichprobe (misst, was das Mitschreiben kostet)
+  await sw.evaluate(async (log) => { await chrome.storage.local.remove('semModel'); if (log) await chrome.storage.local.set({ sampleAll: true }); await chrome.storage.sync.set({ semantic: true, semanticVeto: true, positiveShow: true, nanoCheck: false, display: 'blur', revealLog: log, revealSample: log }); }, process.env.LOG === '1');
   await new Promise((r) => setTimeout(r, 500));
   for (const p of ctx.pages()) if (p.url().includes('kennenlernen')) await p.close().catch(() => {});
   const pw = await ctx.newPage(); await pw.goto('https://de.wikipedia.org/wiki/Graz', { waitUntil: 'domcontentloaded' }).catch(() => {}); await pw.waitForTimeout(12000); await pw.close();

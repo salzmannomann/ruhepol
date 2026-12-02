@@ -223,13 +223,18 @@
     const lv = LEVELS.includes(level) ? level : 'mittel';
     const bad = Math.max(topK(vec, ref.b, 3), maxSim(vec, ref.anchors));
     const good = Math.max(topK(vec, ref.o, 3), maxSim(vec, ref.neutral));
-    let hide;
+    // wert/schwelle: womit entschieden wurde (für das Aufdeck-Protokoll; wert ≥ schwelle = belastend)
+    let hide, wert, schwelle;
     if (cfg.combo && ref.exBad && ref.exBad.length && ref.exGood && ref.exGood.length) {
       const knn = topK(vec, ref.exBad, 3) - topK(vec, ref.exGood, 3);
       const th = ref.exReal && cfg.comboReal ? cfg.comboReal : cfg.combo;
-      hide = ((bad - good) + knn) / 2 >= th[lv];
+      wert = ((bad - good) + knn) / 2;
+      schwelle = th[lv];
+      hide = wert >= schwelle;
     } else {
-      hide = bad >= cfg.floor[lv] && bad - good >= cfg.margin[lv];
+      wert = bad - good;
+      schwelle = cfg.margin[lv];
+      hide = bad >= cfg.floor[lv] && wert >= schwelle;
     }
     // Eigene Wünsche („will ich nicht sehen“) gehen den eingebauten neutralen Texten vor: Ein
     // Wunsch „Mieten und Wohnungsnot“ soll nicht daran scheitern, dass „Wohnen und Alltag“ als
@@ -252,7 +257,11 @@
     // Nur über „Will ich trotzdem sehen“ harmlos (für eigene Schlagwörter: die allgemeine
     // Einschätzung zählt dort nicht, ein ausdrücklicher Wunsch schon).
     const wishVeto = canVeto && !!(ref.wishYes && ref.wishYes.length) && maxSim(vec, ref.wishYes) - badTopic >= cfg.veto;
-    return { hide, veto, unsure, wishVeto, bad: round(bad), good: round(good) };
+    return {
+      hide, veto, unsure, wishVeto, bad: round(bad), good: round(good),
+      wert: Math.round(wert * 1e4) / 1e4, schwelle,
+      vetoWert: canVeto ? Math.round(vetoMargin * 1e4) / 1e4 : null, vetoSchwelle: cfg.veto,
+    };
   }
 
   /**

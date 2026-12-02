@@ -100,6 +100,9 @@ async function main() {
       assert.deepEqual(r.a.harmless, [true, false]);
       assert.deepEqual(r.c.harmless, [true, false]);
       assert.equal(r.c.cached, 2, 'zweite Anfrage wurde neu berechnet');
+      // Fürs Aufdeck-Protokoll: je Text, ob das Urteil aus dem Speicher kam (seit 1.31.6)
+      assert.deepEqual(r.a.fromCache, [false, false]);
+      assert.deepEqual(r.c.fromCache, [true, true]);
       assert.equal(r.d.cached, 1, 'Postingzähler führt zu neuer Berechnung');
       assert.ok(r.wieder < 80, `gemerktes Urteil nach ${Math.round(r.wieder)} ms`);
       // Ersatzmodell: Sitzung anlegen 400 ms, Urteil 100 ms. Bis 1.31.0 wurde für jede Anfrage eine angelegt.

@@ -11,8 +11,13 @@
   const MAX_DAYS = 30;
   const DAY_MS = 24 * 60 * 60 * 1000;
   const MAX_ENTRY_CHARS = 8000;
-  const KINDS = new Set(['aufgedeckt', 'automatisch', 'spaet', 'selbst-ausgeblendet', 'bewertet']);
-  const STAT_KEYS = ['seiten', 'treffer', 'aufgedeckt', 'automatisch', 'spaet', 'selbst'];
+  // Stichprobe (eigener Schalter): zufällige Teaser samt Entscheidung, auch solche, bei denen Ruhepol nichts
+  // getan hat. Eigene Obergrenzen, damit sie die übrigen Einträge nicht verdrängt.
+  const MAX_SAMPLES = 300;
+  const MAX_SAMPLES_DAY = 12;
+  const SAMPLE = 'stichprobe';
+  const KINDS = new Set(['aufgedeckt', 'automatisch', 'spaet', 'selbst-ausgeblendet', 'bewertet', SAMPLE, 'hinweis']);
+  const STAT_KEYS = ['seiten', 'treffer', 'aufgedeckt', 'automatisch', 'spaet', 'selbst', 'freigabe'];
 
   function empty() {
     return { entries: [], stats: {} };
@@ -25,7 +30,12 @@
   /** Alte Einträge (über 30 Tage) und Überzähliges (über 1000, die ältesten zuerst) entfernen. */
   function prune(log, now) {
     const cut = now - MAX_DAYS * DAY_MS;
-    log.entries = log.entries.filter((e) => e && e.t >= cut).slice(-MAX_ENTRIES);
+    const fresh = log.entries.filter((e) => e && e.t >= cut);
+    // Höchstens 1000 Einträge und 300 Stichproben, jeweils die neuesten; Reihenfolge bleibt.
+    let rest = MAX_ENTRIES, samples = MAX_SAMPLES;
+    const keep = new Array(fresh.length);
+    for (let i = fresh.length - 1; i >= 0; i--) keep[i] = fresh[i].kind === SAMPLE ? samples-- > 0 : rest-- > 0;
+    log.entries = fresh.filter((e, i) => keep[i]);
     const cutDay = day(cut);
     for (const k of Object.keys(log.stats)) if (k.slice(0, 10) < cutDay) delete log.stats[k];
     return log;
@@ -40,8 +50,11 @@
 
   /** Einträge eines Tabs übernehmen; Unbekanntes und Übergroßes fällt weg. */
   function addEntries(log, entries, now, extra) {
+    const today = day(now);
+    let samplesToday = log.entries.filter((x) => x.kind === SAMPLE && day(x.t) === today).length;
     for (const e of entries || []) {
       if (!e || typeof e !== 'object' || !KINDS.has(e.kind)) continue;
+      if (e.kind === SAMPLE && ++samplesToday > MAX_SAMPLES_DAY) continue;
       const entry = Object.assign({}, e, extra || {});
       entry.t = Number.isFinite(e.t) ? e.t : now;
       let json = JSON.stringify(entry);
@@ -80,7 +93,7 @@
     return !!e;
   }
 
-  const api = { MAX_ENTRIES, MAX_DAYS, empty, clean, prune, addEntries, addStats, patch };
+  const api = { MAX_ENTRIES, MAX_DAYS, MAX_SAMPLES, MAX_SAMPLES_DAY, empty, clean, prune, addEntries, addStats, patch };
   root.SFRevlog = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

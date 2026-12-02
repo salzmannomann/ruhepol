@@ -242,6 +242,7 @@
   let articleRootAt = -1e9;       // wann der Artikelbereich zuletzt bestimmt wurde
   let articleRootFinal = false;   // an der fertig geladenen Seite bestimmt
   let articleHead = null;         // Hauptüberschrift des Artikels
+  let articleWhy = {};            // fürs Protokoll: woran die Erkennung des Artikelbereichs hing
 
   /**
    * Fließtext: mehrere lange Absätze im selben Elternelement. Auf Übersichtsseiten hat jeder Teaser höchstens
@@ -270,9 +271,11 @@
     articleRootAt = performance.now();
     articleRootFinal = document.readyState === 'complete';
     articleRoot = articleHead = null;
+    articleWhy = { h1: false, bereich: null, verlinkteUeberschriften: 0, fliesstext: false };
     const h1 = [...document.getElementsByTagName('h1')].find((h) => h.textContent.trim().length > 10);
     if (!h1) return null;
     articleHead = h1;
+    articleWhy.h1 = true;
     let root = h1.closest('article, main, [role="main"]');
     if (!root) {
       for (let cur = h1.parentElement, i = 0; cur && cur !== document.body && i < 6; cur = cur.parentElement, i++) {
@@ -282,7 +285,12 @@
     // Übersichtsseite (viele verlinkte Überschriften, z. B. orf.at mit <h1> im Aufmacher): kein Artikel.
     // Ein Artikel mit Fließtext bleibt einer, auch wenn in ihm Teaser stehen („Lesen Sie auch“, „Mehr aus
     // dem Ressort“): nachrichten.at hat davon fünf im <article>, dort galt bis 1.31.1 kein Artikel als geöffnet.
-    if (root && root.querySelectorAll(LINKED_HEADINGS).length >= OVERVIEW_MIN_TEASERS && !hasBodyText(root)) root = null;
+    if (root) {
+      const linked = root.querySelectorAll(LINKED_HEADINGS).length;
+      const body = linked >= OVERVIEW_MIN_TEASERS ? hasBodyText(root) : null; // null: nicht gebraucht
+      articleWhy = { h1: true, bereich: root.tagName.toLowerCase(), verlinkteUeberschriften: linked, fliesstext: body };
+      if (linked >= OVERVIEW_MIN_TEASERS && !body) root = null;
+    }
     articleRoot = root;
     return root;
   }
@@ -336,10 +344,12 @@
     // apply() hebt das gleich wieder auf; Sicherheitsnetz, falls etwas hängt.
     document.documentElement.classList.add('sf-boot');
     bootTimer = setTimeout(endBoot, BOOT_MAX_MS);
-    const [s, local] = await Promise.all([S.load(), chrome.storage.local.get(['model', 'autoKinds'])]);
+    const [s, local] = await Promise.all([S.load(), chrome.storage.local.get(['model', 'autoKinds', 'sampleAll'])]);
     settings = s;
     model = local.model || null;
     autoKinds = local.autoKinds || {};
+    // Stichprobe nur auf etwa jeder fünften Seite (sampleAll: jede, nur für Tests und Messungen)
+    samplePage = !!local.sampleAll || Math.random() < SAMPLE_PAGE_SHARE;
     for (const type of ['click', 'auxclick', 'contextmenu']) document.addEventListener(type, onLinkIntent, true);
     // Sofort filtern – nicht erst auf den Hintergrund warten (der muss oft erst aufwachen, und so
     // lange blitzten Teaser kurz auf). Über einen sichtbaren Teaser geöffnet? Dann werden
@@ -356,6 +366,9 @@
         freeArticle();
         // Der Artikelbereich steht manchmal erst fest, wenn der Text geladen ist: dann noch einmal nachsehen.
         if (document.readyState !== 'complete') window.addEventListener('load', () => setTimeout(freeArticle, TRUST_AREA_RECHECK_MS + 50), { once: true });
+        // Fürs Protokoll festhalten, ob auf der fertig geladenen Seite ein Artikelbereich erkannt wurde.
+        const note = () => setTimeout(logTrustArea, TRUST_AREA_RECHECK_MS + 1000);
+        if (document.readyState === 'complete') note(); else window.addEventListener('load', note, { once: true });
       }).catch(() => { /* dann normal filtern */ });
     }
     // Sprachmodell und Bezugstexte schon laden, während die Seite noch aufbaut.
@@ -377,7 +390,7 @@
     });
     document.addEventListener('contextmenu', (e) => { lastCtxTarget = e.target; }, true);
     // Protokoll nicht verlieren, wenn der Tab geschlossen oder gewechselt wird.
-    const logPending_ = () => logTimer || logPending.length || logReasons.length;
+    const logPending_ = () => logTimer || logPending.length || logReasons.length || samplePending();
     document.addEventListener('visibilitychange', () => { if (document.hidden && logPending_()) flushLog(true); });
     window.addEventListener('pagehide', () => { if (logPending_()) flushLog(true); });
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -1671,7 +1684,9 @@
       res.results.forEach((r, i) => {
         const b = blocks[i];
         if (!b.isConnected || !b.dataset.sfHit) return;
-        trail(b, { schritt: 'gegenpruefung', wert: Math.round((r.good - r.bad) * 1000) / 1000, harmlos: !!r.veto, unsicher: !!r.unsure, wunsch: !!r.wishVeto });
+        // Wert, mit dem entschieden wurde (Neutrales − Themen; bis 1.31.5 stand hier Neutrales − alle Anker)
+        const vetoWert = typeof r.vetoWert === 'number' ? r.vetoWert : Math.round((r.good - r.bad) * 1000) / 1000;
+        trail(b, { schritt: 'gegenpruefung', wert: vetoWert, schwelle: r.vetoSchwelle, harmlos: !!r.veto, unsicher: !!r.unsure, wunsch: !!r.wishVeto });
         if (neverToneMatcher().find(blockText(b))) return;
         if (b.__sfOwn && !r.wishVeto) return; // eigenes Schlagwort: weder Gegenprüfung noch Gemini Nano
         if (!r.veto && !(b.__sfOwn && r.wishVeto)) {
@@ -1679,7 +1694,7 @@
           if (r.unsure && settings.nanoCheck && !nanoUnavailable) { nanoQueue.add(b); flushNano(); }
           return;
         }
-        b.dataset.sfVeto = String(Math.round((r.good - r.bad) * 1000) / 1000);
+        b.dataset.sfVeto = String(vetoWert);
         logAuto(b, 'gegenpruefung');
         unhide(b);
         clearedBlocks.add(b);
@@ -1722,7 +1737,7 @@
     if (res && res.ok) {
       res.harmless.forEach((harmless, i) => {
         const b = blocks[i];
-        if (b.isConnected) trail(b, { schritt: 'nano', harmlos: !!harmless });
+        if (b.isConnected) trail(b, { schritt: 'nano', harmlos: !!harmless, ausSpeicher: !!(res.fromCache && res.fromCache[i]) });
         if (!harmless || !b.isConnected || !b.dataset.sfHit) return;
         b.dataset.sfNano = 'harmlos';
         logAuto(b, 'nano');
@@ -1875,7 +1890,12 @@
     if (res && res.ok) {
       res.results.forEach((r, i) => {
         const b = blocks[i];
-        if (r.hide && b.isConnected) hit(b, 'Bedeutung', { block: b, why: 'ki', tone: r.tone });
+        if (!b.isConnected) return;
+        if (logOn()) b.__sfKi = { wert: r.wert, schwelle: r.schwelle }; // fürs Protokoll: wie knapp war es?
+        if (r.hide) {
+          hit(b, 'Bedeutung', { block: b, why: 'ki', tone: r.tone });
+          if (b.dataset.sfHit) sampleOffer('ki', b);
+        } else sampleOffer('sichtbar', b);
       });
       reportCount();
     } else if (res && isOffError(res.error)) {
@@ -2396,7 +2416,8 @@
       clearedBlocks.add(block);
       block.dataset.sfPositive = String(opts.tone.diff);
       if (logOn()) {
-        trail(block, { schritt: 'ton', treffer: kw, grund: opts.why || '', wert: opts.tone.diff, beispiele: opts.tone.knn, positiv: true, ohneUnscharf: true });
+        trail(block, Object.assign({ schritt: 'ton', treffer: kw, grund: opts.why || '', wert: opts.tone.diff, beispiele: opts.tone.knn, positiv: true, ohneUnscharf: true },
+          block.__sfKi ? { ki: block.__sfKi.wert, kiSchwelle: block.__sfKi.schwelle } : {}));
         logCountReason('treffer', kw, opts.why);
         logCount('automatisch', 'gute-nachricht');
         logEvent('automatisch', block, { wie: 'gute-nachricht', treffer: kw, grund: opts.why || '', ohneUnscharf: true });
@@ -2406,7 +2427,8 @@
     block.dataset.sfHit = kw;
     if (opts.why) block.dataset.sfWhy = opts.why;
     if (logOn()) {
-      trail(block, { schritt: 'unscharf', treffer: kw, grund: opts.why || '' });
+      trail(block, Object.assign({ schritt: 'unscharf', treffer: kw, grund: opts.why || '' },
+        opts.why === 'ki' && block.__sfKi ? { wert: block.__sfKi.wert, schwelle: block.__sfKi.schwelle } : {}));
       if (opts.tone) trail(block, { schritt: 'ton', wert: opts.tone.diff, beispiele: opts.tone.knn, positiv: !!opts.tone.positive });
       logCountReason('treffer', kw, opts.why);
       logLate(block);
@@ -2482,6 +2504,7 @@
       block.parentNode && block.parentNode.insertBefore(ph, block);
       block.__sfPlaceholder = ph;
     }
+    if (isKeywordReason(kw) && (opts.why === 'text' || opts.why === 'bildtext' || opts.why === 'ocr')) sampleOffer('schlagwort', block);
     scheduleReport();
     return true;
   }
@@ -2958,6 +2981,7 @@
     if (d.sfPositive) scores.guteNachricht = d.sfPositive;
     if (d.sfNano) scores.nano = d.sfNano;
     if (d.sfLearnOk) scores.lernfilterProzent = d.sfLearnOk;
+    if (block.__sfKi) { scores.ki = block.__sfKi.wert; scores.kiSchwelle = block.__sfKi.schwelle; }
     const entry = Object.assign({
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
       t: Date.now(),
@@ -2981,7 +3005,10 @@
       if (entry.liste === undefined) entry.liste = reasonKey(entry.treffer, entry.grund);
       entry.medium = mediaOf(block);
       entry.rolle = roleOf(block);
-      entry.text = blockText(block).slice(0, 300);
+      const text = blockText(block);
+      entry.text = text.slice(0, 300);
+      // Hat das Sprachmodell geurteilt: den Text dazu, wie es ihn bekam (der Hintergrund bereinigt ihn → kiText)
+      if (entry.grund === 'ki' || entry.wie === 'gegenpruefung' || entry.wie === 'gute-nachricht' || entry.wie === 'nano') entry.kiRoh = text.slice(0, 600);
       entry.seite.imArtikelBereich = inTrustedArea(block);
       entry.dom = domSnippet(block);
     } catch (_) { /* Block inzwischen entfernt o. Ä.: Eintrag ohne diese Angaben */ }
@@ -3004,6 +3031,95 @@
     if (!logOn() || block.tagName === 'IMG') return;
     logLateQueue.push({ block, at: performance.now(), kw: block.dataset.sfHit, why: block.dataset.sfWhy || '' });
     scheduleLogWork();
+  }
+
+  /*
+   * Stichprobe (eigener Schalter „revealSample“, nur Hauptseite): Das Protokoll hält sonst nur fest, was wieder
+   * gezeigt wurde. Was unscharf blieb, obwohl es harmlos war, und was sichtbar blieb, obwohl es belastend war,
+   * sieht man darin nicht. Je Seitenaufruf wird deshalb aus drei Schichten je ein zufälliger Teaser festgehalten:
+   * „sichtbar“ (der Bedeutungs-Filter hat ihn gelassen), „ki“ (er hat ihn unscharf gestellt) und „schlagwort“.
+   * Auswahl ohne Vorwissen über die Zahl: Der n-te Kandidat ersetzt den bisherigen mit Wahrscheinlichkeit 1/n.
+   * Festgehalten wird nach 60 s oder beim Verlassen der Seite, mit dem Stand, den der Teaser dann hat.
+   * Obergrenzen (12 am Tag, 300 insgesamt) setzt der Hintergrund (lib/revlog.js). Damit die 12 nicht schon
+   * mit den ersten Seiten des Tages verbraucht sind (immer dieselben am Morgen), zieht nur etwa jede fünfte
+   * Seite eine Stichprobe.
+   */
+  const SAMPLE_WINDOW_MS = 60000;
+  const SAMPLE_PAGE_SHARE = 0.2;
+  let samplePage = false;
+  const sampleHeld = { sichtbar: null, ki: null, schlagwort: null };
+  const sampleSeen = { sichtbar: 0, ki: 0, schlagwort: 0 };
+  let sampleDone = false;
+  let sampleTimer = null;
+
+  function sampleOffer(layer, block) {
+    if (sampleDone || !samplePage || !logOn() || !settings.revealSample || window !== window.top) return;
+    const n = ++sampleSeen[layer];
+    if (n > 1 && Math.random() >= 1 / n) return;
+    sampleHeld[layer] = { block, ms: Math.round(performance.now()) };
+    if (!sampleTimer) sampleTimer = setTimeout(() => { sampleFlush(); scheduleLogFlush(); }, SAMPLE_WINDOW_MS);
+  }
+
+  function samplePending() {
+    return !sampleDone && !!(sampleHeld.sichtbar || sampleHeld.ki || sampleHeld.schlagwort);
+  }
+
+  function sampleFlush() {
+    if (sampleDone) return;
+    sampleDone = true;
+    clearTimeout(sampleTimer);
+    if (!logOn() || !settings.revealSample) return;
+    for (const layer of Object.keys(sampleHeld)) {
+      const s = sampleHeld[layer];
+      sampleHeld[layer] = null;
+      if (!s || !s.block.isConnected) continue;
+      try {
+        const b = s.block, d = b.dataset, text = blockText(b);
+        const stand = d.sfHit ? 'unscharf' : d.sfRevealed ? 'von-dir-aufgedeckt' : d.sfPositive !== undefined ? 'gute-nachricht'
+          : d.sfVeto ? 'gegenpruefung' : d.sfNano ? 'nano' : 'sichtbar';
+        const last = b.__sfLast || {};
+        const treffer = d.sfHit || last.kw || '', grund = d.sfWhy || last.why || '';
+        logQueue.push({
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+          t: Date.now(),
+          kind: 'stichprobe',
+          schicht: layer,
+          stand,
+          kandidaten: sampleSeen[layer], // so viele Teaser dieser Schicht gab es bis dahin auf der Seite
+          url: location.origin + location.pathname,
+          treffer,
+          grund,
+          liste: treffer ? reasonKey(treffer, grund) : '',
+          werte: b.__sfKi ? { ki: b.__sfKi.wert, kiSchwelle: b.__sfKi.schwelle } : {},
+          verlauf: (b.__sfTrail || []).slice(),
+          text: text.slice(0, 300),
+          kiRoh: text.slice(0, 600),
+          rolle: roleOf(b),
+          medium: mediaOf(b),
+          seite: { ms: s.ms, geoeffneterArtikel: trustedPage, ruhigeSeite: calmSite },
+        });
+      } catch (_) { /* Block inzwischen entfernt o. Ä. */ }
+    }
+  }
+
+  /**
+   * Bewusst geöffnete Seite: Wurde ein Artikelbereich erkannt? Wenn nicht, bleibt im Artikel alles gefiltert –
+   * so fiel der Fehler mit den Teasern im Artikel (bis 1.31.1) erst durch eine Meldung des Nutzers auf.
+   */
+  function logTrustArea() {
+    if (!logOn() || !trustedPage) return;
+    const root = trustArea();
+    logCount('freigabe', root ? 'artikel' : 'kein-artikelbereich');
+    if (root) return;
+    logQueue.push({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      t: Date.now(),
+      kind: 'hinweis',
+      was: 'freigabe-ohne-artikelbereich',
+      url: location.origin + location.pathname,
+      details: Object.assign({}, articleWhy),
+    });
+    scheduleLogFlush();
   }
 
   function scheduleLogWork() {
@@ -3050,6 +3166,7 @@
       return;
     }
     if (final === true) {
+      sampleFlush();
       for (const [key, kw, why] of logReasons.splice(0)) logCount(key, reasonKey(kw, why) || 'unbekannt');
       for (const p of logPending.splice(0)) completeEntry(p);
       logLateQueue.length = 0;

@@ -865,7 +865,9 @@ function nanoJudge(texts) {
     const keys = texts.map((t) => hashText(ctxKey + '\n' + (SFSemantic.cleanText(t) || t)));
     const harmless = keys.map((k) => (cache.has(k) ? cache.get(k)[0] === 1 : null));
     const todo = harmless.map((h, i) => (h === null ? i : -1)).filter((i) => i >= 0);
-    if (!todo.length) return { ok: true, harmless, cached: texts.length };
+    // fromCache: je Text, ob das Urteil aus dem Speicher kam (fürs Aufdeck-Protokoll)
+    const fromCache = harmless.map((h) => h !== null);
+    if (!todo.length) return { ok: true, harmless, cached: texts.length, fromCache };
     const res = await nanoCall({ type: 'nanoJudge', texts: todo.map((i) => texts[i]), ctx, fake: !!nanoFake });
     if (!res || !res.ok) return res;
     todo.forEach((i, j) => {
@@ -873,7 +875,7 @@ function nanoJudge(texts) {
       cache.set(keys[i], [harmless[i] ? 1 : 0, Date.now()]);
     });
     nanoCacheSave().catch(() => {});
-    return { ok: true, harmless, cached: texts.length - todo.length };
+    return { ok: true, harmless, cached: texts.length - todo.length, fromCache };
   });
   nanoChain = p.catch(() => {});
   return p.catch((e) => ({ ok: false, error: String((e && e.message) || e) }));
@@ -1149,6 +1151,7 @@ function revlogCfg(s) {
     gegenpruefung: s.semanticVeto, nano: s.nanoCheck, guteNachrichten: s.positiveShow,
     lernen: s.learn, lernenAusblenden: s.learnHide, anzeige: s.display, halten: s.revealHold,
     artikel: s.trustOpened, ruhigeSeiten: s.calmImages, bildtext: s.ocr,
+    tonStufe: s.positiveLevel, stichprobe: s.revealSample,
   };
 }
 
@@ -1165,7 +1168,19 @@ async function revlogAdd(msg, sender) {
   const version = chrome.runtime.getManifest().version;
   await revlogUpdate((log) => {
     const now = Date.now();
-    if (Array.isArray(msg.entries)) SFRevlog.addEntries(log, msg.entries.slice(0, 40), now, { cfg, version });
+    if (Array.isArray(msg.entries)) {
+      const entries = msg.entries.slice(0, 40).filter((e) => e && (e.kind !== 'stichprobe' || s.revealSample));
+      for (const e of entries) {
+        // Der Text so, wie ihn das Sprachmodell bekommt (bis 600 Zeichen, bereinigt): Mit den 300 Zeichen
+        // Rohtext ließen sich protokollierte KI-Werte nicht genau nachrechnen.
+        if (typeof e.kiRoh === 'string') {
+          const raw = e.kiRoh.slice(0, 600);
+          e.kiText = SFSemantic.cleanText(raw) || raw;
+          delete e.kiRoh;
+        }
+      }
+      SFRevlog.addEntries(log, entries, now, { cfg, version });
+    }
     if (msg.stats) SFRevlog.addStats(log, host, msg.stats, now);
   });
 }
@@ -1251,8 +1266,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       revlogUpdate((log) => SFRevlog.prune(log, Date.now())).then(sendResponse, () => sendResponse(SFRevlog.empty()));
       return true;
     case 'logInfo':
-      revlogUpdate((log) => ({ n: log.entries.length, since: log.entries.length ? log.entries[0].t : 0 }))
-        .then(sendResponse, () => sendResponse({ n: 0, since: 0 }));
+      revlogUpdate((log) => ({
+        n: log.entries.length, since: log.entries.length ? log.entries[0].t : 0,
+        samples: log.entries.filter((e) => e.kind === 'stichprobe').length,
+      })).then(sendResponse, () => sendResponse({ n: 0, since: 0, samples: 0 }));
       return true;
     case 'logClear':
       revlogUpdate((log) => { log.entries = []; log.stats = {}; return true; }).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));

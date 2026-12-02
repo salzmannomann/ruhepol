@@ -61,6 +61,9 @@
     // Aufdeck-Protokoll: was aufgedeckt, automatisch gezeigt oder selbst ausgeblendet wurde,
     // lokal mitschreiben (30 Tage, höchstens 1000 Einträge); nur zum Exportieren und Weitergeben
     revealLog: false,
+    // Zusätzlich je Seitenaufruf bis zu drei zufällige Teaser samt Entscheidung mitschreiben – auch solche, bei
+    // denen Ruhepol nichts getan hat (höchstens 12 am Tag, 300 insgesamt). Wirkt nur mit revealLog.
+    revealSample: false,
   });
 
   const KEYS = Object.keys(DEFAULTS);
@@ -113,7 +116,7 @@
     }
     if (['vorsichtig', 'mittel', 'stark'].includes(raw.semanticLevel)) s.semanticLevel = raw.semanticLevel;
     if (['vorsichtig', 'mittel', 'stark'].includes(raw.positiveLevel)) s.positiveLevel = raw.positiveLevel;
-    for (const k of ['learn', 'learnHide', 'revealHold', 'semantic', 'semanticVeto', 'positiveShow', 'nanoCheck', 'trustOpened', 'revealLog']) {
+    for (const k of ['learn', 'learnHide', 'revealHold', 'semantic', 'semanticVeto', 'positiveShow', 'nanoCheck', 'trustOpened', 'revealLog', 'revealSample']) {
       if (typeof raw[k] === 'boolean') s[k] = raw[k];
     }
     const thr = Number(raw.learnThreshold);

@@ -94,6 +94,52 @@ async function main() {
       assert.ok(e.scharfSeitMs >= 300, String(e.scharfSeitMs));
     });
 
+    await step('Stichprobe aus (Standard): keine Einträge „stichprobe“; an: Schlagwort-Treffer, der unscharf blieb, mit Text', async () => {
+      const p = await ctx.newPage();
+      await p.goto(srv.base + '/protokoll.html');
+      await p.waitForFunction(() => document.querySelector('#p-lawine').classList.contains('sf-blurred'), null, { timeout: 10000 });
+      await p.waitForTimeout(500);
+      await p.close(); // beim Verlassen der Seite wird die Stichprobe geschrieben
+      await new Promise((r) => setTimeout(r, 1200));
+      assert.ok(!(await readLog(sw)).entries.some((e) => e.kind === 'stichprobe'), 'Stichprobe trotz ausgeschaltetem Schalter');
+      await setSettings(sw, { revealSample: true });
+      await sw.evaluate(() => chrome.storage.local.set({ sampleAll: true })); // sonst nur etwa jede fünfte Seite
+      const p2 = await ctx.newPage();
+      await p2.goto(srv.base + '/protokoll.html');
+      await p2.waitForFunction(() => document.querySelector('#p-lawine').classList.contains('sf-blurred'), null, { timeout: 10000 });
+      await p2.waitForTimeout(500);
+      await p2.close();
+      const log = await waitLog(sw, (l) => l.entries.some((e) => e.kind === 'stichprobe'));
+      const e = log.entries.find((x) => x.kind === 'stichprobe');
+      assert.equal(e.schicht, 'schlagwort');
+      assert.equal(e.stand, 'unscharf');
+      assert.equal(e.treffer, 'Lawine');
+      assert.equal(e.liste, 'eigene');
+      assert.equal(e.kandidaten, 1);
+      assert.match(e.text, /Lawine im Zillertal/);
+      assert.match(e.kiText, /Lawine im Zillertal/);
+      assert.equal(e.kiRoh, undefined);
+      assert.equal(e.cfg.stichprobe, true);
+      assert.equal(e.url, srv.base + '/protokoll.html');
+      await setSettings(sw, { revealSample: false });
+    });
+
+    await step('Freigegebene Seite ohne erkannten Artikelbereich → Hinweis mit Gründen und Zähler', async () => {
+      // Übersichtsseite (sechs verlinkte Überschriften, kein Fließtext), als wäre sie über einen Teaser geöffnet.
+      await sw.evaluate((u) => trustLink(u), srv.base + '/start.html');
+      const p = await ctx.newPage();
+      await p.goto(srv.base + '/start.html');
+      const log = await waitLog(sw, (l) => l.entries.some((e) => e.kind === 'hinweis'));
+      const e = log.entries.find((x) => x.kind === 'hinweis');
+      assert.equal(e.was, 'freigabe-ohne-artikelbereich');
+      assert.equal(e.url, srv.base + '/start.html');
+      assert.deepEqual(e.details, { h1: true, bereich: 'main', verlinkteUeberschriften: 6, fliesstext: false });
+      const key = Object.keys(log.stats).find((k) => k.endsWith(' 127.0.0.1'));
+      assert.equal(log.stats[key].freigabe['kein-artikelbereich'], 1);
+      await p.close();
+      await sw.evaluate(() => chrome.storage.session.remove('trust'));
+    });
+
     await step('Einstellungen: Export enthält Einträge, Zähler und Einstellungen; Löschen leert das Protokoll', async () => {
       const opt = await ctx.newPage();
       opt.on('pageerror', (e) => console.log('Fehler in den Einstellungen:', e));
@@ -111,6 +157,7 @@ async function main() {
       assert.match(dl.name, /^ruhepol-protokoll-\d{4}-\d{2}-\d{2}\.json$/);
       const json = JSON.parse(dl.text);
       assert.equal(json.format, 'ruhepol-protokoll');
+      assert.equal(json.version, 2);
       assert.ok(json.eintraege.length >= 3, String(json.eintraege.length));
       assert.equal(json.einstellungen.revealLog, true);
       assert.ok(Object.keys(json.zaehler).length >= 1);

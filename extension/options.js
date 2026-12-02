@@ -117,6 +117,8 @@
     $('revealHold').checked = s.revealHold;
     $('trustOpened').checked = s.trustOpened;
     $('revealLog').checked = s.revealLog;
+    $('revealSample').checked = s.revealSample;
+    $('revealSample').disabled = !s.revealLog;
     $('semantic').checked = s.semantic;
     $('semanticLevel').value = s.semanticLevel;
     $('semanticVeto').checked = s.semanticVeto;
@@ -154,6 +156,7 @@
       revealHold: $('revealHold').checked,
       trustOpened: $('trustOpened').checked,
       revealLog: $('revealLog').checked,
+      revealSample: $('revealSample').checked,
       semantic: $('semantic').checked,
       semanticLevel: $('semanticLevel').value,
       semanticVeto: $('semanticVeto').checked,
@@ -281,6 +284,7 @@
   const form = document.querySelector('main');
   form.addEventListener('change', (e) => {
     if (e.target.id === 'importFile') return;
+    if (e.target.id === 'revealLog') $('revealSample').disabled = !e.target.checked;
     if (e.target.matches('input, select, textarea')) {
       dirty.add(keyOf(e.target));
       save();
@@ -363,14 +367,16 @@
   async function refreshLogInfo() {
     const r = await chrome.runtime.sendMessage({ type: 'logInfo' }).catch(() => null);
     const n = (r && r.n) || 0;
-    $('logInfo').textContent = n ? `${n} Einträge seit ${new Date(r.since).toLocaleDateString('de-AT')}` : 'leer';
+    $('logInfo').textContent = n
+      ? `${n} Einträge seit ${new Date(r.since).toLocaleDateString('de-AT')}` + (r.samples ? `, davon ${r.samples} Stichprobe` : '')
+      : 'leer';
   }
 
   $('logExport').addEventListener('click', async () => {
     const log = await chrome.runtime.sendMessage({ type: 'logExport' });
     const data = JSON.stringify({
       format: 'ruhepol-protokoll',
-      version: 1,
+      version: 2, // 2: Stichprobe, Hinweise, KI-Wert mit Schwelle, kiText (seit 1.31.6)
       erstellt: new Date().toISOString(),
       ruhepol: chrome.runtime.getManifest().version,
       browser: navigator.userAgent,

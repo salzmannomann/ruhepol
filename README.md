@@ -1463,6 +1463,11 @@ schreibt Ruhepol im Hintergrund mit; Fragen gibt es keine.
     gute Nachricht, bewusst geöffneter Artikel, Lernfilter), mit dem Wert, der entschieden hat.
     Gute Nachrichten, die gar nicht erst unscharf wurden (seit 1.31.3), stehen auch hier, mit
     `ohneUnscharf`.
+  - **Stichprobe** (seit 1.31.6, eigener Schalter, standardmäßig aus): auf etwa jeder fünften Seite bis zu
+    drei zufällige Teaser samt Entscheidung – einer, den Ruhepol sichtbar gelassen hat, einer, den der
+    Bedeutungs-Filter unscharf gestellt hat, und einer mit Schlagwort-Treffer. Höchstens 12 am Tag und 300
+    insgesamt. Siehe „Protokoll: Stichprobe, KI-Wert, Hinweise“.
+  - **Hinweis** (seit 1.31.6): eine bewusst geöffnete Seite, auf der kein Artikelbereich erkannt wurde.
   - **spät unscharf:** ein Bild war schon scharf zu sehen und wurde erst danach unscharf, mit
     der Dauer.
   - **selbst ausgeblendet:** per Rechtsklick, also was Ruhepol übersehen hat.
@@ -1489,6 +1494,45 @@ Gegenprüfung und „gute Nachrichten“ an, Seite geladen und gescrollt):
   1–5 ms je Seite). Text, Ausschnitt, Liste und Sichtbarkeit werden in Leerlaufzeiten des
   Browsers ergänzt (7–61 ms je Seite, verteilt). Ausgeschaltet kostet es nichts.
 - Größe: 0–14 Einträge je Startseite, rund 2 KB je Eintrag, volles Protokoll etwa 2–3 MB.
+
+### Protokoll: Stichprobe, KI-Wert, Hinweise (1.31.6)
+
+Das Aufdeck-Protokoll hielt nur fest, was wieder gezeigt wurde. Für die Auswertungen bis 1.31.5 fehlte
+dreierlei; für 1.31.4 mussten deshalb eigens 3500 Teaser eines einzigen Tages gesammelt werden.
+
+- **Stichprobe aller Entscheidungen** (Einstellungen → Erweitert, eigener Schalter unter dem Protokoll,
+  standardmäßig aus). Was unscharf blieb, obwohl es harmlos war, und was sichtbar blieb, obwohl es
+  belastend war, steht in keinem Aufdeck-Eintrag. Jetzt wird auf etwa jeder fünften Seite aus drei
+  Schichten je ein zufälliger Teaser festgehalten: „sichtbar“ (der Bedeutungs-Filter hat ihn gelassen),
+  „ki“ (er hat ihn unscharf gestellt) und „schlagwort“. Der Eintrag wird nach 60 s oder beim Verlassen der
+  Seite geschrieben, mit dem Stand, den der Teaser dann hat (unscharf, Gegenprüfung, gute Nachricht, von dir
+  aufgedeckt, sichtbar), dem Text, dem KI-Wert und der Zahl der Kandidaten seiner Schicht auf der Seite
+  (zum Hochrechnen). Grenzen: 12 am Tag, 300 insgesamt, 30 Tage; die übrigen 1000 Einträge werden davon
+  nicht verdrängt. Ohne die Beschränkung auf jede fünfte Seite waren die 12 des Tages schon nach vier
+  Seitenaufrufen verbraucht (gemessen auf orf.at, derStandard, Kurier, OÖN) – es wären immer die ersten
+  Seiten am Morgen gewesen.
+- **KI-Wert und Schwelle.** Bei Treffern des Bedeutungs-Filters stehen jetzt der Wert und die Schwelle im
+  Verlauf und unter `werte` (`ki`, `kiSchwelle`); bei der Gegenprüfung der Wert, mit dem wirklich
+  entschieden wurde (Neutrales − Themen; bisher stand dort Neutrales − alle Anker), samt Schwelle.
+- **Der Text, wie ihn das Modell bekam** (`kiText`: bis 600 Zeichen, bereinigt), bei allen Einträgen, über
+  die das Sprachmodell geurteilt hat. Bisher gab es nur 300 Zeichen Rohtext; nachgerechnete Werte passten
+  deshalb nur teilweise zu den protokollierten.
+- **Gemini Nano:** im Verlauf, ob das Urteil aus dem Speicher kam (`ausSpeicher`).
+- **Hinweis „Freigabe ohne Artikelbereich“:** Wird eine Seite über einen sichtbaren Teaser geöffnet und
+  Ruhepol erkennt darauf keinen Artikel, bleibt alles gefiltert. Das steht jetzt im Protokoll (Adresse,
+  Hauptüberschrift ja/nein, Bereich, Zahl der verlinkten Überschriften, Fließtext ja/nein) und als Zähler
+  je Seite und Tag. Der Fehler aus 1.31.2 wäre so aufgefallen, ohne dass ihn jemand melden musste.
+
+Der Export hat jetzt `version: 2`. Mit der Stichprobe enthält er auch Ausschnitte von Seiten, auf denen
+Ruhepol nichts getan hat; er bleibt lokal und wird nur über „Protokoll exportieren“ weitergegeben.
+
+Gemessen: Rechenzeit der Erweiterung im Hauptthread mit Protokoll (4 Seiten × 2 Aufrufe, `LOG=1
+tools/profil.mjs`; im neuen Stand mit Stichprobe auf jeder Seite) 373 → 361 ms je Seitenaufruf, also kein
+messbarer Unterschied; die Protokoll-Funktionen brauchen zusammen rund 10 ms. Probelauf auf vier echten
+Seiten: 12 Stichproben-Einträge aus acht Seitenaufrufen, Protokoll danach 52 KB. Tests: `test/protokoll.mjs`
+(Schalter aus → nichts, an → Schlagwort-Treffer mit Text; Hinweis mit Gründen), `test/semantik.mjs`
+(sichtbar gelassener und von der KI unscharf gestellter Teaser mit Wert und Schwelle), `test/revlog.test.mjs`
+(Grenzen).
 
 ### Synchronisieren zwischen Rechnern
 

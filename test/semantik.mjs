@@ -223,10 +223,40 @@ async function main() {
       assert.ok(e.werte.gegenpruefung);
       assert.deepEqual(e.verlauf.map((x) => x.schritt), ['unscharf', 'gegenpruefung']);
       assert.equal(e.verlauf[1].harmlos, true);
+      // seit 1.31.6: der Wert, mit dem entschieden wurde, samt Schwelle, und der Text, wie ihn das Modell bekam
+      assert.ok(e.verlauf[1].wert >= e.verlauf[1].schwelle && e.verlauf[1].schwelle > 0, JSON.stringify(e.verlauf[1]));
+      assert.match(e.kiText, /Musik ist CO2/);
       // Eigenes Schlagwort („Museum“) wurde nicht aufgedeckt → kein automatischer Eintrag dazu.
       const log = await sw.evaluate(async () => (await chrome.storage.local.get('revlog')).revlog);
       assert.ok(!log.entries.some((x) => x.kind === 'automatisch' && /Museum/.test(x.text)));
       await setSettings(sw, { revealLog: false });
+    });
+
+    await step('Aufdeck-Protokoll, Stichprobe: ein sichtbar gelassener und ein von der KI unscharf gestellter Teaser, mit Wert und Schwelle', async () => {
+      await sw.evaluate(async () => { await chrome.storage.local.remove('revlog'); await chrome.storage.local.set({ sampleAll: true }); }); // sonst nur etwa jede fünfte Seite
+      await setSettings(sw, { revealLog: true, revealSample: true, display: 'blur' });
+      const p = await ctx.newPage();
+      await p.goto(srv.base + '/semantik.html');
+      await p.waitForFunction(() => document.querySelector('#s-klima').dataset.sfHit === 'Bedeutung', null, { timeout: 15000 });
+      await p.waitForTimeout(1500);
+      await p.close(); // beim Verlassen der Seite wird die Stichprobe geschrieben
+      let log = null;
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => setTimeout(r, 200));
+        log = await sw.evaluate(async () => (await chrome.storage.local.get('revlog')).revlog);
+        if (log && log.entries.filter((x) => x.kind === 'stichprobe').length >= 2) break;
+      }
+      const samples = (log ? log.entries : []).filter((x) => x.kind === 'stichprobe');
+      const ki = samples.find((x) => x.schicht === 'ki'), frei = samples.find((x) => x.schicht === 'sichtbar');
+      assert.ok(ki && frei, JSON.stringify(samples.map((x) => x.schicht)));
+      assert.equal(ki.stand, 'unscharf');
+      assert.equal(ki.grund, 'ki');
+      assert.ok(ki.werte.ki >= ki.werte.kiSchwelle, JSON.stringify(ki.werte));
+      assert.ok(ki.verlauf.some((x) => x.schritt === 'unscharf' && x.wert === ki.werte.ki && x.schwelle === ki.werte.kiSchwelle), JSON.stringify(ki.verlauf));
+      assert.equal(frei.stand, 'sichtbar');
+      assert.ok(frei.werte.ki < frei.werte.kiSchwelle, JSON.stringify(frei.werte));
+      assert.ok(frei.kiText && frei.kandidaten >= 2, JSON.stringify(frei));
+      await setSettings(sw, { revealLog: false, revealSample: false, display: 'hide' });
     });
 
     await step('Ohne Gegenprüfung bleibt auch der harmlose Treffer unscharf', async () => {

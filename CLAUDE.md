@@ -75,7 +75,7 @@ Prüfsumme stehen in `tools/HIER-MODELL-ABLEGEN.txt` (liegt jeder ZIP bei).
   Blockierzeit, Treffer). Läuft headless mit `--disable-quic`, `--ignore-certificate-errors`, Mac-Kennung;
   Cookie-Abfragen werden beim Aufwärmen bestätigt.
 - `profil.mjs` – CPU-Profil: Rechenzeit der Erweiterung im Hauptthread, teuerste Funktionen, auch aufgeteilt
-  nach aufrufender Funktion (Feld `von`).
+  nach aufrufender Funktion (Feld `von`). `LOG=1` misst mit Aufdeck-Protokoll und Stichprobe.
 - `bilder-sammeln.mjs` → `bilder-pruefen.mjs` → `bilder-auswerten.js` – echte Nachrichtenbilder samt
   Texterkennungs-Ergebnis sammeln (nur lokal in `.vergleich/bilder/`) und eine Bild-Vorprüfung daran messen.
 - `bilder-vorstufe.mjs [deu+eng|deu]` → `vorstufe-auswerten.js` – am selben Bildbestand Tesseract messen:
@@ -123,7 +123,16 @@ bewertet) mit Grund, Liste, Text, Entscheidungsverlauf, Seitenausschnitt, Versio
 Zähler je Seite und Tag. Daraus Fehlfälle ableiten, als neutrale Testfälle nachbauen, messen.
 Inhalte daraus nie ins Repo.
 
-## Offene Ideen (Stand 1.31.5)
+Seit 1.31.6 (Export `version: 2`), wenn der Nutzer zusätzlich die **Stichprobe** eingeschaltet hat: Einträge
+`stichprobe` mit `schicht` (sichtbar / ki / schlagwort), `stand`, `kandidaten`, `werte.ki` + `kiSchwelle`,
+`text` und `kiText` (so bekam es das Modell). Das ist die Grundlage, um Durchgerutschtes und Fehltreffer im
+Alltag des Nutzers zu messen: von Hand einstufen wie die Teaser-Sammlungen (`ki-vergleich.mjs`,
+`listen-vergleich.mjs`), je Schicht mit `kandidaten` hochrechnen. Einträge `hinweis`
+(`freigabe-ohne-artikelbereich`, mit `details`) und der Zähler `freigabe` zeigen bewusst geöffnete Seiten, auf
+denen kein Artikel erkannt wurde – mit `tools/artikel-bereich.mjs` nachstellen. Für Tests und Messungen zieht
+`chrome.storage.local.sampleAll = true` auf jeder Seite eine Stichprobe (sonst etwa jede fünfte).
+
+## Offene Ideen (Stand 1.31.6)
 
 Erledigt bis 1.30.9 (README): Texterkennung doppelt so schnell (PPM), Schlagwortprüfung, KI-Vorrang für
 wartende Bilder, weniger Neuvermessen; ein Bild braucht ~0,5 s bis scharf. Verworfen: Tesseract-Vorstufe,
@@ -133,7 +142,7 @@ neuere Sprachmodelle geprüft und verworfen (Granite R2, Bekko, EmbeddingGemma 3
 Auffrischen der Beispiel-Teaser; Artikel mit Teasern im Artikel gelten als Artikel. 1.31.3: KI-Treffer mit
 gutem Ton werden gar nicht erst unscharf. 1.31.4: Wortlisten und Bedeutungs-Filter an 900 frisch eingestuften
 Teasern nachgeschärft. 1.31.5: Rechenzeit im Hauptthread halbiert (jeder Bereich nur einmal durchlaufen,
-Unscharfstellen gebündelt).
+Unscharfstellen gebündelt). 1.31.6: Protokoll mit Stichprobe, KI-Wert, kiText, Hinweisen.
 
 1. **Bedeutungs-Filter und Listen:** 1.31.4 hat Wortformen ergänzt und zehn neutrale Vergleichstexte samt
    Schwellen eingestellt (README): durchgerutscht 15 → 3 von 147, unbedenkliche unscharf 53 → 46 von 636. Offen:

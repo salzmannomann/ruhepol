@@ -46,3 +46,32 @@ test('Protokoll: Bewertung wird an den passenden Eintrag gehängt', () => {
   assert.equal(R.patch(log, 'fehlt', { bewertung: 'zeigen' }), false);
   assert.equal(log.entries[0].bewertung, 'zeigen');
 });
+
+test('Protokoll: Stichprobe hat eigene Grenzen (12 am Tag, 300 insgesamt) und verdrängt die übrigen Einträge nicht', () => {
+  const log = R.empty();
+  const sample = (i, t) => ({ kind: 'stichprobe', id: 's' + i, t, schicht: 'sichtbar', text: 'Text ' + i });
+  // 20 an einem Tag: nur 12 bleiben
+  R.addEntries(log, Array.from({ length: 20 }, (_, i) => sample(i, now)), now);
+  assert.equal(log.entries.filter((e) => e.kind === 'stichprobe').length, R.MAX_SAMPLES_DAY);
+  // über 29 Tage je 12: höchstens 300, die ältesten fallen weg
+  const log2 = R.empty();
+  for (let d = 28; d >= 0; d--) {
+    const t = now - d * DAY;
+    R.addEntries(log2, Array.from({ length: 12 }, (_, i) => sample(d + '-' + i, t)), t);
+  }
+  const s2 = log2.entries.filter((e) => e.kind === 'stichprobe');
+  assert.equal(s2.length, R.MAX_SAMPLES);
+  assert.equal(s2.at(-1).id, 's0-11');
+  // 1000 andere Einträge bleiben daneben vollständig erhalten
+  R.addEntries(log2, Array.from({ length: 1000 }, (_, i) => ({ kind: 'automatisch', id: 'e' + i, t: now - 1000 + i })), now);
+  assert.equal(log2.entries.filter((e) => e.kind !== 'stichprobe').length, R.MAX_ENTRIES);
+  assert.equal(log2.entries.filter((e) => e.kind === 'stichprobe').length, R.MAX_SAMPLES);
+});
+
+test('Protokoll: Hinweise und der Zähler „freigabe“ werden angenommen', () => {
+  const log = R.empty();
+  R.addEntries(log, [{ kind: 'hinweis', id: 'h', was: 'freigabe-ohne-artikelbereich' }], now);
+  assert.equal(log.entries.length, 1);
+  R.addStats(log, 'beispiel.at', { freigabe: { 'kein-artikelbereich': 1, artikel: 2 } }, now);
+  assert.deepEqual(log.stats['2026-10-13 beispiel.at'], { freigabe: { 'kein-artikelbereich': 1, artikel: 2 } });
+});

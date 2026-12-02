@@ -601,3 +601,18 @@ test('Bedeutungs-Filter: neutrale Vergleichstexte für Wirtschaft, Arbeitswelt, 
   assert.deepEqual(c.comboReal, { vorsichtig: 0.0135, mittel: 0.011, stark: 0.0095 });
   for (const k of ['combo', 'comboReal']) assert.ok(c[k].vorsichtig > c[k].mittel && c[k].mittel > c[k].stark, k);
 });
+
+test('Bedeutungs-Filter: Entscheidung liefert Wert und Schwelle mit (fürs Aufdeck-Protokoll)', () => {
+  const E5 = 'Xenova/multilingual-e5-small';
+  const a = norm([1, 0, 0, 0]), n = norm([0, 1, 0, 0]);
+  const ref = { b: [], o: [], anchors: [a], topics: [a], neutral: [n], exBad: [a], exGood: [n], exReal: true };
+  const r = SEM.decide(norm([0.9, 0.1, 0, 0]), ref, E5, 'mittel');
+  assert.equal(r.schwelle, SEM.MODELS[E5].comboReal.mittel);
+  assert.equal(r.hide, r.wert >= r.schwelle);
+  assert.ok(r.wert > 0.5, String(r.wert));
+  // Gegenprüfung: Neutrales − Themen gegen die Schwelle des Modells
+  const h = SEM.decide(norm([0.1, 0.9, 0, 0]), ref, E5, 'mittel');
+  assert.equal(h.vetoSchwelle, SEM.MODELS[E5].veto);
+  assert.equal(h.veto, h.vetoWert >= h.vetoSchwelle);
+  assert.ok(h.wert < h.schwelle && !h.hide);
+});
