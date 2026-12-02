@@ -88,12 +88,111 @@ html.sf-active .sf-ph-actions { display: inline-flex !important; gap: 6px !impor
 
 .sf-feedback.sf-overlay {
   position: absolute !important;
+  margin: 0 !important; /* sonst rückt die Leiste um den Außenabstand über den Block */
   z-index: 2147483646 !important;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22) !important;
+  gap: 2px !important;
+  padding: 4px 5px 4px 12px !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  border-radius: 12px !important;
   background: #fff !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16), 0 1px 3px rgba(15, 23, 42, 0.1) !important;
+  /* ohne !important, damit die Animation laufen kann (wie beim Ladekreis) */
+  animation: sf-bar-in 0.14s ease-out;
 }
+@keyframes sf-bar-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-feedback.sf-overlay { animation: none; }
+}
+.sf-feedback.sf-overlay > span {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: #2b2f36 !important;
+}
+.sf-feedback.sf-overlay > .sf-q { margin-right: 6px !important; }
+.sf-feedback.sf-suggest { gap: 7px 8px !important; padding: 8px 8px 8px 12px !important; }
+/* Wort-Vorschläge und „Hinzufügen“ in der schwebenden Leiste */
+.sf-overlay .sf-btn:not(.sf-ibtn) { padding: 4px 11px !important; border-radius: 8px !important; font-size: 13px !important; }
+.sf-overlay .sf-btn.sf-chip { border-radius: 999px !important; }
+.sf-overlay .sf-btn.sf-primary:not(:disabled) { background: #2f7fd6 !important; border-color: #2f7fd6 !important; color: #fff !important; }
+.sf-overlay .sf-btn.sf-primary:not(:disabled):hover { background: #2a70bd !important; border-color: #2a70bd !important; }
+
+/* Runde Knöpfe nur mit Symbol (Daumen, ⓘ, Schließen) */
+.sf-btn.sf-ibtn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: none !important;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  transition: background-color 0.12s !important;
+}
+.sf-ico {
+  display: inline-block !important;
+  flex: none !important;
+  width: 18px !important;
+  height: 18px !important;
+  overflow: visible !important;
+  pointer-events: none !important;
+}
+.sf-ico path {
+  display: inline !important;
+  fill: none !important;
+  stroke: #4a5059 !important;
+  stroke-width: 1.7px !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+  transition: stroke 0.12s !important;
+}
+.sf-ico-down { transform: scaleY(-1) !important; }
+.sf-ico-info path, .sf-ico-close path { stroke: #7a808a !important; }
+.sf-btn.sf-ibtn:hover { background: #eef0f3 !important; }
+.sf-btn.sf-ibtn:hover path { stroke: #2b2f36 !important; }
+.sf-btn.sf-i-up:hover { background: #e3f4e8 !important; }
+.sf-btn.sf-i-up:hover path { stroke: #18793a !important; }
+.sf-btn.sf-i-down:hover { background: #fde9e7 !important; }
+.sf-btn.sf-i-down:hover path { stroke: #c0392b !important; }
+.sf-btn.sf-ibtn:active { transform: scale(0.92) !important; }
+.sf-btn.sf-ibtn[aria-expanded="true"] { background: #e8f1fd !important; }
+.sf-btn.sf-ibtn[aria-expanded="true"] path { stroke: #2f6fc0 !important; }
+.sf-btn.sf-ibtn:focus-visible { outline: 2px solid #5aa0ea !important; outline-offset: 1px !important; }
+.sf-feedback .sf-sep {
+  display: block !important;
+  flex: none !important;
+  width: 1px !important;
+  height: 16px !important;
+  margin: 0 4px !important;
+  background: rgba(15, 23, 42, 0.14) !important;
+}
+/* Bestätigung nach dem Bewerten: Haken und Text */
+.sf-feedback.sf-done { gap: 6px !important; padding: 7px 12px 7px 10px !important; }
+.sf-feedback.sf-done .sf-ico path { stroke: #18793a !important; stroke-width: 2.2px !important; }
+
 @media (prefers-color-scheme: dark) {
-  .sf-feedback.sf-overlay { background: #1f2a36 !important; }
+  .sf-feedback.sf-overlay {
+    background: #23272e !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4) !important;
+  }
+  .sf-feedback.sf-overlay > span { color: #e6e8eb !important; }
+  .sf-ico path { stroke: #c9ced6 !important; }
+  .sf-ico-info path, .sf-ico-close path { stroke: #9aa1ac !important; }
+  .sf-btn.sf-ibtn:hover { background: rgba(255, 255, 255, 0.1) !important; }
+  .sf-btn.sf-ibtn:hover path { stroke: #fff !important; }
+  .sf-btn.sf-i-up:hover { background: #1d3a28 !important; }
+  .sf-btn.sf-i-up:hover path { stroke: #7ad896 !important; }
+  .sf-btn.sf-i-down:hover { background: #46221f !important; }
+  .sf-btn.sf-i-down:hover path { stroke: #ff9287 !important; }
+  .sf-btn.sf-ibtn[aria-expanded="true"] { background: #1f3350 !important; }
+  .sf-btn.sf-ibtn[aria-expanded="true"] path { stroke: #8fc0ff !important; }
+  .sf-feedback .sf-sep { background: rgba(255, 255, 255, 0.18) !important; }
+  .sf-feedback.sf-done .sf-ico path { stroke: #7ad896 !important; }
 }
 
 .sf-btn {
@@ -212,19 +311,18 @@ html.sf-active .sf-ph-actions { display: inline-flex !important; gap: 6px !impor
   to { stroke-dashoffset: 0; }
 }
 
-/* „Warum?“-Erklärung in der Leiste */
+/* „Warum?“-Erklärung: zweite Zeile der Leiste */
 .sf-feedback .sf-why {
   display: block !important;
   flex-basis: 100% !important;
+  margin: 4px 7px 0 0 !important;
+  padding: 6px 0 4px !important;
+  border-top: 1px solid rgba(15, 23, 42, 0.1) !important;
   font-size: 12.5px !important;
-  color: #555 !important;
+  color: #555b65 !important;
 }
-
-/* 👍/👎 nach dem Anzeigen */
-.sf-feedback.sf-thumbs .sf-btn {
-  font-size: 16px !important;
-  line-height: 1.2 !important;
-  padding: 2px 10px !important;
+@media (prefers-color-scheme: dark) {
+  .sf-feedback .sf-why { border-top-color: rgba(255, 255, 255, 0.14) !important; color: #b6bcc6 !important; }
 }
 
 @media (prefers-color-scheme: dark) {

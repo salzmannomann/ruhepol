@@ -2105,8 +2105,7 @@
     });
     add.classList.add('sf-primary');
     add.disabled = true;
-    const close = button('×', () => closeBar(block));
-    close.title = 'Schließen';
+    const close = iconButton('close', 'Schließen', () => closeBar(block));
     bar.append(label, chips, add, close);
     setTimeout(() => { if (block.__sfBar === bar && !chosen.size) closeBar(block); }, 30000);
   }
@@ -2196,6 +2195,57 @@
     return b;
   }
 
+  // Eigene, gezeichnete Symbole (24er-Raster, nur Linien) – Emoji sehen je System anders aus und sind klein schlecht
+  // lesbar. Daumen runter ist der gespiegelte Daumen rauf (content.css).
+  const ICONS = {
+    up: ['M7 10.4v9.4H4.3A1.3 1.3 0 0 1 3 18.5v-6.8a1.3 1.3 0 0 1 1.3-1.3H7l3.7-7.2c1.7 0 2.9 1.6 2.5 3.2l-.8 3.3h5.4c1.5 0 2.5 1.4 2.2 2.8l-1.4 5.6a2.3 2.3 0 0 1-2.2 1.7H7'],
+    info: ['M12 3.2a8.8 8.8 0 1 0 0 17.6 8.8 8.8 0 0 0 0-17.6z', 'M12 11.2v5.4', 'M12 7.7v.01'],
+    close: ['M6.8 6.8l10.4 10.4', 'M17.2 6.8 6.8 17.2'],
+    check: ['M5 12.6l4.4 4.4L19 7.6'],
+  };
+  ICONS.down = ICONS.up;
+
+  function icon(name) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', `sf-ico sf-ico-${name}`);
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const d of ICONS[name]) {
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', d);
+      // „all: initial“ der Leiste (content.css) setzt auch die Form zurück – deshalb zusätzlich als Stil
+      path.style.setProperty('d', `path("${d}")`, 'important');
+      svg.append(path);
+    }
+    return svg;
+  }
+
+  /** Runder Knopf nur mit Symbol; der Text steht als Tooltip und für Vorleseprogramme dabei. */
+  function iconButton(name, title, onClick) {
+    const b = button('', onClick);
+    b.classList.add('sf-ibtn', `sf-i-${name}`);
+    b.append(icon(name));
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    return b;
+  }
+
+  /** Leiste zeigt nur noch eine Bestätigung (Haken + Text). */
+  function barDone(bar, text) {
+    const t = document.createElement('span');
+    t.textContent = text;
+    bar.classList.add('sf-done');
+    bar.replaceChildren(icon('check'), t);
+  }
+
+  function barSep() {
+    const s = document.createElement('span');
+    s.className = 'sf-sep';
+    s.setAttribute('aria-hidden', 'true');
+    return s;
+  }
+
   /* ---------------- „Warum unscharf?“ ---------------- */
 
   let presetMatchers = null;
@@ -2226,15 +2276,20 @@
     }
   }
 
+  /** ⓘ klappt die Begründung als zweite Zeile auf und wieder zu. */
   function whyButton(block, bar) {
-    const b = button('ⓘ', () => {
-      const info = document.createElement('div');
-      info.className = 'sf-why';
-      info.textContent = explain(block);
-      b.replaceWith(info);
+    const b = iconButton('info', 'Warum war das unscharf?', () => {
+      const open = bar.querySelector('.sf-why');
+      if (open) open.remove();
+      else {
+        const info = document.createElement('div');
+        info.className = 'sf-why';
+        info.textContent = explain(block);
+        bar.append(info);
+      }
+      b.setAttribute('aria-expanded', String(!open));
     });
-    b.title = 'Warum war das unscharf?';
-    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-expanded', 'false');
     return b;
   }
 
@@ -2701,9 +2756,33 @@
     else askAfterReveal(block, kw);
   }
 
+  const BAR_MIN_WIDTH = 360;
+
   function closeBar(block) {
-    if (block.__sfBar) block.__sfBar.remove();
+    if (block.__sfBar) {
+      if (block.__sfBar.__sfRo) block.__sfBar.__sfRo.disconnect();
+      block.__sfBar.remove();
+    }
     block.__sfBar = null;
+  }
+
+  /**
+   * Leiste über den Block setzen, sodass er frei bleibt; ohne Platz oben darunter. Maßgeblich ist die Höhe der
+   * gefüllten Leiste: Bis 1.31.6 wurde sie gemessen, bevor die Knöpfe darin waren. Die Leiste wuchs danach nach
+   * unten über den Block – bei einer kurzen Textzeile war der aufgedeckte Text ganz verdeckt, bei einem kleinen
+   * Bild mehr als die Hälfte.
+   */
+  function placeBar(bar, block) {
+    if (!bar.isConnected) return;
+    let r = block.getBoundingClientRect();
+    if (!r.width && !r.height && block.__sfPlaceholder) r = block.__sfPlaceholder.getBoundingClientRect();
+    const h = bar.offsetHeight || 36, w = bar.offsetWidth || 220;
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    // nicht über den rechten Rand hinaus (kleine Blöcke am Rand)
+    const left = Math.max(0, Math.min(r.left, vw - w - 4));
+    const top = r.top >= h + 6 ? r.top - h - 4 : r.bottom + 4;
+    bar.style.setProperty('left', `${left + window.scrollX}px`, 'important');
+    bar.style.setProperty('top', `${Math.max(0, top + window.scrollY)}px`, 'important');
   }
 
   /** Schwebende Leiste oben auf dem Block, damit das Seitenlayout (Grids usw.) unverändert bleibt. */
@@ -2715,14 +2794,22 @@
     block.__sfBar = bar;
     let r = block.getBoundingClientRect();
     if (!r.width && !r.height && block.__sfPlaceholder) r = block.__sfPlaceholder.getBoundingClientRect();
+    // Mindestens so breit, dass Frage und Knöpfe in eine Zeile passen (bei schmalen Blöcken brach die Leiste
+    // sonst in zwei Zeilen um und wurde doppelt so hoch), aber nie breiter als das Fenster.
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    bar.style.setProperty('max-width', `${Math.max(220, Math.min(Math.max(BAR_MIN_WIDTH, r.width), vw - 8))}px`, 'important');
     bar.style.setProperty('left', `${Math.max(0, r.left + window.scrollX)}px`, 'important');
-    bar.style.setProperty('max-width', `${Math.max(220, r.width)}px`, 'important');
     bar.style.setProperty('top', '0px', 'important');
+    bar.style.setProperty('visibility', 'hidden', 'important'); // bis sie gefüllt und platziert ist
     (document.body || document.documentElement).appendChild(bar);
-    // Über den Block setzen, damit nichts verdeckt wird; ohne Platz oben darunter.
-    const h = bar.offsetHeight || 36;
-    const top = r.top >= h + 6 ? r.top - h - 4 : r.bottom + 4;
-    bar.style.setProperty('top', `${Math.max(0, top + window.scrollY)}px`, 'important');
+    // Die Aufrufer hängen Frage und Knöpfe erst nach der Rückkehr an: gleich danach platzieren (noch vor dem
+    // nächsten gezeichneten Bild) und erneut, wenn die Leiste ihre Größe ändert („ⓘ“ klappt die Begründung auf).
+    const place = () => { placeBar(bar, block); bar.style.removeProperty('visibility'); };
+    queueMicrotask(place);
+    if (window.ResizeObserver) {
+      bar.__sfRo = new ResizeObserver(place);
+      bar.__sfRo.observe(bar);
+    }
     // Klick außerhalb schließt die Leiste – aber erst ein Klick, der nach dem Erscheinen begonnen
     // hat (sonst schlösse das Loslassen nach dem Gedrückthalten die Leiste sofort wieder).
     let armed = false;
@@ -2745,22 +2832,21 @@
     return bar;
   }
 
-  /** Nach dem Anzeigen: 👍 künftig zeigen, 👎 künftig ausblenden (ohne Antwort: nichts lernen). */
+  /** Nach dem Anzeigen: Daumen rauf = künftig zeigen, Daumen runter = künftig ausblenden (ohne Antwort: nichts lernen). */
   function askAfterReveal(block, kw) {
     const bar = overlayBar(block);
     bar.classList.add('sf-thumbs');
     const label = document.createElement('span');
+    label.className = 'sf-q';
     label.textContent = 'Künftig anzeigen?';
-    const up = button('👍', () => {
+    const up = iconButton('up', 'Ja – so etwas künftig anzeigen', () => {
       train(block, 'o');
       logRating(block, 'zeigen');
       clearedBlocks.add(block);
-      bar.textContent = 'Gemerkt: wird künftig gezeigt.';
+      barDone(bar, 'Gemerkt: wird künftig gezeigt.');
       setTimeout(() => closeBar(block), 1300);
     });
-    up.title = 'Ja – so etwas künftig anzeigen';
-    up.setAttribute('aria-label', up.title);
-    const down = button('👎', () => {
+    const down = iconButton('down', 'Nein – so etwas künftig ausblenden', () => {
       train(block, 'b');
       logRating(block, 'ausblenden');
       closeBar(block);
@@ -2769,11 +2855,8 @@
       hit(block, kw, { block, force: true, noTone: true });
       toast('Gemerkt: wird künftig ausgeblendet');
     });
-    down.title = 'Nein – so etwas künftig ausblenden';
-    down.setAttribute('aria-label', down.title);
-    const close = button('×', () => closeBar(block));
-    close.title = 'Schließen, ohne zu bewerten';
-    bar.append(label, up, down, whyButton(block, bar), close);
+    const close = iconButton('close', 'Schließen, ohne zu bewerten', () => closeBar(block));
+    bar.append(label, up, down, barSep(), whyButton(block, bar), close);
     setTimeout(() => { if (block.__sfBar === bar) closeBar(block); }, 30000);
   }
 
@@ -2782,22 +2865,18 @@
     const bar = overlayBar(block);
     bar.classList.add('sf-thumbs');
     const label = document.createElement('span');
+    label.className = 'sf-q';
     label.textContent = 'Bereich künftig anzeigen?';
-    const up = button('👍', () => { logRating(block, 'zeigen'); closeBar(block); removeZone(zone); });
-    up.title = 'Ja – Bereich nicht mehr sperren';
-    up.setAttribute('aria-label', up.title);
-    const down = button('👎', () => {
+    const up = iconButton('up', 'Ja – Bereich nicht mehr sperren', () => { logRating(block, 'zeigen'); closeBar(block); removeZone(zone); });
+    const down = iconButton('down', 'Nein – Bereich weiter sperren', () => {
       logRating(block, 'ausblenden');
       closeBar(block);
       delete block.dataset.sfRevealed;
       block.__sfZone = zone;
       hit(block, 'Bereich', { block, force: true });
     });
-    down.title = 'Nein – Bereich weiter sperren';
-    down.setAttribute('aria-label', down.title);
-    const close = button('×', () => closeBar(block));
-    close.title = 'Schließen';
-    bar.append(label, up, down, close);
+    const close = iconButton('close', 'Schließen', () => closeBar(block));
+    bar.append(label, up, down, barSep(), close);
     setTimeout(() => { if (block.__sfBar === bar) closeBar(block); }, 30000);
   }
 

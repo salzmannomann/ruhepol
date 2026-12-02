@@ -165,7 +165,7 @@ async function main() {
       assert.equal(await page.locator('.sf-holdring').count(), 0);
       assert.match(await page.textContent('.sf-overlay'), /Künftig anzeigen\?/);
       // Wegziehen bricht ab.
-      await page.click('.sf-overlay button:has-text("👎")');
+      await page.click('.sf-overlay button[aria-label^="Nein"]');
       await page.waitForFunction(() => document.querySelector('#x-hold').classList.contains('sf-blurred'));
       await page.mouse.move(x, y);
       await page.mouse.down();
@@ -187,7 +187,7 @@ async function main() {
       await page.waitForTimeout(300);
       assert.notEqual(await page.evaluate(() => location.hash), '#navigiert', 'Link wurde beim Loslassen geöffnet');
       // Danach funktioniert der Link wieder normal.
-      await page.click('.sf-overlay button:has-text("×")');
+      await page.click('.sf-overlay button[aria-label^="Schließen"]');
       await page.click('#x-link-a');
       assert.equal(await page.evaluate(() => location.hash), '#navigiert');
       await page.evaluate(() => history.replaceState(null, '', location.pathname));
@@ -208,7 +208,7 @@ async function main() {
       await page.click('.sf-overlay button[aria-label="Warum war das unscharf?"]');
       const why = await page.textContent('.sf-overlay .sf-why');
       assert.match(why, /Schlagwort „Lawine“ aus deiner eigenen Schlagwortliste im Text/);
-      await page.click('.sf-overlay button:has-text("×")');
+      await page.click('.sf-overlay button[aria-label^="Schließen"]');
       // Rechtsklick → „Warum unscharf?“ auf einen noch unscharfen Block
       const tid = await sw.evaluate(async (url) => (await chrome.tabs.query({ url: url + '/*' }))[0].id, srv.base);
       await page.locator('#x-hold').scrollIntoViewIfNeeded();
@@ -304,7 +304,7 @@ async function main() {
       await page.click('#r-sport h2');
       await page.waitForFunction(() => !document.querySelector('#r-sport').classList.contains('sf-blurred'));
       assert.match(await page.textContent('.sf-overlay'), /Bereich künftig anzeigen\?/);
-      await page.click('.sf-overlay button:has-text("👎")');
+      await page.click('.sf-overlay button[aria-label^="Nein"]');
       await page.waitForFunction(() => document.querySelector('#r-sport').classList.contains('sf-blurred'));
     });
 
@@ -506,6 +506,49 @@ async function main() {
       }
       // Gemessen: 1.30.7 (Größe jedes Bildes sofort abgefragt) 115–121, seit 1.30.8 rund 40–60
       assert.ok(n < 85, `${n} Layouts`);
+    });
+
+    await step('Daumen-Leiste nach dem Aufdecken verdeckt den Inhalt nicht (kurze Textzeile, kleines Bild, auch mit Begründung)', async () => {
+      await setSettings(sw, { keywords: ['Lawine'], presets: [], display: 'blur', learn: false, ocr: false, semantic: false, revealHold: false });
+      const p = await ctx.newPage();
+      await p.setViewportSize({ width: 700, height: 420 });
+      await p.goto(srv.base + '/kurz.html');
+      await p.waitForFunction(() => document.querySelector('#k2').classList.contains('sf-blurred') && document.querySelector('#f2').classList.contains('sf-blurred'), null, { timeout: 15000 });
+      // Überlappung von Leiste und aufgedecktem Block in Pixeln (Höhe des gemeinsamen Rechtecks)
+      const overlap = (sel) => p.evaluate((sel) => {
+        const b = document.querySelector('.sf-overlay').getBoundingClientRect(), r = document.querySelector(sel).getBoundingClientRect();
+        const w = Math.min(b.right, r.right) - Math.max(b.left, r.left), h = Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top);
+        return w > 0 && h > 0 ? Math.round(h) : 0;
+      }, sel);
+      for (const sel of ['#k2', '#f2']) {
+        await p.click(sel);
+        await p.waitForSelector('.sf-overlay.sf-thumbs', { timeout: 5000 });
+        await p.waitForTimeout(150);
+        // Bis 1.31.6: Höhe gemessen, bevor die Knöpfe in der Leiste waren – sie lag über der Zeile (24 px) bzw.
+        // über mehr als der Hälfte des Bilds (56 px).
+        assert.equal(await overlap(sel), 0, `Leiste liegt über ${sel}`);
+        // Gestaltung (1.31.7): eine niedrige Zeile, gezeichnete Symbole statt Emoji. Jedes Symbol muss wirklich
+        // gezeichnet sein – „all: initial“ der Leiste setzt sonst auch die Form der Linien zurück.
+        const look = await p.evaluate(() => {
+          const bar = document.querySelector('.sf-overlay');
+          return { h: Math.round(bar.getBoundingClientRect().height), text: bar.textContent,
+            icons: [...bar.querySelectorAll('button')].map((b) => { const g = b.querySelector('svg path'); return g ? Math.round(g.getBoundingClientRect().height) : 0; }) };
+        });
+        assert.ok(look.h <= 42, `Leiste ${look.h} px hoch`);
+        assert.equal(look.text, 'Künftig anzeigen?');
+        assert.equal(look.icons.length, 4);
+        assert.ok(look.icons.every((x) => x >= 8), 'Symbol nicht gezeichnet: ' + JSON.stringify(look.icons));
+        await p.click('.sf-overlay button[aria-label^="Warum"]'); // Begründung klappt auf, die Leiste wird höher
+        await p.waitForSelector('.sf-overlay .sf-why');
+        await p.waitForTimeout(150);
+        assert.equal(await overlap(sel), 0, `Leiste mit Begründung liegt über ${sel}`);
+        // ⓘ klappt die Begründung auch wieder zu
+        await p.click('.sf-overlay button[aria-label^="Warum"]');
+        assert.equal(await p.locator('.sf-overlay .sf-why').count(), 0);
+        await p.click('.sf-overlay button[title^="Schließen"]');
+        await p.waitForFunction(() => !document.querySelector('.sf-overlay'));
+      }
+      await p.close();
     });
 
     await step('Verschachtelte, einzeln eingehängte Inhalte: jeder Text wird nur einmal geprüft', async () => {

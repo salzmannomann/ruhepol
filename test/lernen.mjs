@@ -185,7 +185,7 @@ async function main() {
       await page.waitForFunction(() => document.querySelector('#l-klima').classList.contains('sf-blurred'));
       await page.click('#l-klima');
       await page.waitForFunction(() => !document.querySelector('#l-klima').classList.contains('sf-blurred'));
-      await page.click('.sf-overlay button:has-text("👎")');
+      await page.click('.sf-overlay button[aria-label^="Nein"]');
       await page.waitForFunction(() => document.querySelector('#l-klima').classList.contains('sf-blurred'));
       await new Promise((r) => setTimeout(r, 300));
       let last = (await ratings(sw)).at(-1);
@@ -193,7 +193,7 @@ async function main() {
       assert.match(last.text, /Klimakrise: Gletscher schmelzen/);
       await page.click('#l-klima');
       await page.waitForFunction(() => !document.querySelector('#l-klima').classList.contains('sf-blurred'));
-      await page.click('.sf-overlay button:has-text("👍")');
+      await page.click('.sf-overlay button[aria-label^="Ja"]');
       await new Promise((r) => setTimeout(r, 300));
       last = (await ratings(sw)).at(-1);
       assert.equal(last.label, 'o');

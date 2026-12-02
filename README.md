@@ -169,8 +169,8 @@ Die einzelnen Optionen:
        (bei langen Artikeln in der Mitte des sichtbaren Teils) erscheint sofort ein Ladekreis.
     2. Gedrückt halten, bis er voll ist (2 Sekunden): Der Inhalt wird angezeigt. Loslassen,
        Wegziehen oder Scrollen bricht ab.
-    3. Danach fragt eine kleine Leiste „Künftig anzeigen?“: **👍** (so etwas künftig
-       zeigen), **👎** (künftig ausblenden, sofort wieder unscharf), **ⓘ** (warum war das
+    3. Danach fragt eine kleine Leiste über dem Inhalt „Künftig anzeigen?“: **👍** (so etwas
+       künftig zeigen), **👎** (künftig ausblenden, sofort wieder unscharf), **ⓘ** (warum war das
        unscharf?) oder **×** (nur dieses Mal, nichts lernen).
   - Platzhalter „Ausgeblendet“ mit Knöpfen zum Bewerten
   - komplett ausblenden
@@ -1533,6 +1533,31 @@ Seiten: 12 Stichproben-Einträge aus acht Seitenaufrufen, Protokoll danach 52 KB
 (Schalter aus → nichts, an → Schlagwort-Treffer mit Text; Hinweis mit Gründen), `test/semantik.mjs`
 (sichtbar gelassener und von der KI unscharf gestellter Teaser mit Wert und Schwelle), `test/revlog.test.mjs`
 (Grenzen).
+
+### Daumen-Leiste: verdeckt nichts mehr, neu gestaltet (1.31.7)
+
+Nach dem Aufdecken fragt eine kleine Leiste „Künftig anzeigen?“. Bei kurzen Textzeilen und kleinen Bildern lag
+sie genau über dem, was man gerade aufgedeckt hatte – man konnte es nicht lesen.
+
+- **Ursache:** Die Leiste wurde über dem Block platziert, bevor Frage und Knöpfe darin waren. Ihre Höhe wurde
+  also mit fast 0 gemessen, und sie wuchs danach nach unten über den Block. Bei schmalen Blöcken brach sie
+  zusätzlich in zwei Zeilen um.
+- **Jetzt:** Platziert wird erst, wenn die Leiste gefüllt ist (noch vor dem nächsten gezeichneten Bild), und
+  erneut, wenn sie ihre Größe ändert (Begründung aufgeklappt). Sie steht über dem Block; ist dort kein Platz,
+  darunter. Sie ist mindestens so breit, dass alles in eine Zeile passt, und ragt nie aus dem Fenster.
+- **Gestaltung:** weiße Karte mit runden Ecken und weichem Schatten, 38 px hoch. Statt Emoji (sehen je System
+  anders aus, klein schlecht lesbar) eigene gezeichnete Symbole in runden Knöpfen: Daumen rauf färbt sich beim
+  Überfahren grün, Daumen runter rot; ⓘ und × sind zurückhaltender und durch einen Strich abgesetzt. ⓘ klappt
+  die Begründung als zweite Zeile auf **und wieder zu** (vorher verschwand der Knopf). Nach 👍 bestätigt ein
+  grüner Haken „Gemerkt“. Die Leiste mit den Schlagwort-Vorschlägen sieht genauso aus; dunkles Farbschema und
+  „weniger Bewegung“ des Systems werden beachtet.
+
+Gemessen auf echten Seiten (orf.at, derstandard.at, kurier.at, nachrichten.at, heute.at, krone.at; kleine
+unscharfe Blöcke bis 110 px Höhe aufgedeckt, Überlappung von Leiste und Block): 1.31.6 lag bei **20 von 20**
+Blöcken über dem Inhalt und verdeckte 40–100 % der Blockhöhe (Median 60 %); jetzt **0 von 14**. Auf der
+Testseite: Textzeile vorher ganz verdeckt (24 von 24 px), kleines Bild zu mehr als der Hälfte (56 px), jetzt 0 –
+auch mit aufgeklappter Begründung. Test: `test/extra.mjs` („Daumen-Leiste … verdeckt den Inhalt nicht“,
+Testseite `test/site/kurz.html`; prüft auch Höhe, gezeichnete Symbole und das Auf- und Zuklappen).
 
 ### Synchronisieren zwischen Rechnern
 

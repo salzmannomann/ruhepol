@@ -192,10 +192,10 @@ async function main() {
       await page.waitForFunction(() => !document.querySelector('#t-later').classList.contains('sf-blurred'));
       const barText = await page.textContent('.sf-feedback.sf-overlay');
       assert.match(barText, /Künftig anzeigen\?/);
-      assert.match(barText, /👍/);
+      assert.equal(await page.locator('.sf-overlay button[aria-label^="Ja"] svg, .sf-overlay button[aria-label^="Nein"] svg').count(), 2, 'Daumen-Knöpfe fehlen');
       assert.doesNotMatch(barText, /Lawine/);
       // 👎 stellt wieder unscharf.
-      await page.click('.sf-overlay button:has-text("👎")');
+      await page.click('.sf-overlay button[aria-label^="Nein"]');
       await page.waitForFunction(() => document.querySelector('#t-later').classList.contains('sf-blurred'));
       assert.ok(!(await page.evaluate(() => document.querySelector('#t-text').classList.contains('sf-blurred'))));
     });
