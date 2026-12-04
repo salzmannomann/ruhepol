@@ -39,6 +39,10 @@ Messungen: `README.md`.
    ```
    f=$(ls -t ~/Downloads/ruhepol-*.zip | head -1) && rm -rf /tmp/rp && unzip -q "$f" -d /tmp/rp && rsync -a /tmp/rp/ruhepol/ ~/Documents/Chrome/ruhepol/ && echo "Aktualisiert mit $f"
    ```
+   Dazu der Befehl für Windows (PowerShell, am Rechner des Nutzers mit PowerShell 5.1 geprüft):
+   ```
+   $f = Get-ChildItem "$HOME\Downloads\ruhepol-*.zip" | Sort-Object LastWriteTime -Descending | Select-Object -First 1; $ziel = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Chrome\ruhepol'; Remove-Item "$env:TEMP\rp" -Recurse -Force -ErrorAction SilentlyContinue; Expand-Archive $f.FullName "$env:TEMP\rp"; New-Item $ziel -ItemType Directory -Force | Out-Null; Copy-Item "$env:TEMP\rp\ruhepol\*" $ziel -Recurse -Force; "Aktualisiert mit $($f.Name)"
+   ```
    danach in `chrome://extensions` bei Ruhepol auf ↻.
 7. Pull Request nach `main` **nur, wenn der Nutzer „mach nach main“ sagt**; dann PR anlegen und
    zusammenführen (Merge-Commit), Arbeitsbranch danach auf `main` vorspulen.
