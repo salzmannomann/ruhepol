@@ -1559,6 +1559,30 @@ Testseite: Textzeile vorher ganz verdeckt (24 von 24 px), kleines Bild zu mehr a
 auch mit aufgeklappter Begründung. Test: `test/extra.mjs` („Daumen-Leiste … verdeckt den Inhalt nicht“,
 Testseite `test/site/kurz.html`; prüft auch Höhe, gezeichnete Symbole und das Auf- und Zuklappen).
 
+### Freigegebenes Bild blieb unscharf und ließ sich nicht aufdecken (1.31.8)
+
+Gemeldet an der Seite eines Hilfsvereins: Unten steht ein einziges Bild mit den Logos aller Partner. Es war
+unscharf, und Gedrückthalten zeigte es nicht.
+
+- **Warum unscharf:** Ruhepol liest die Schrift im Bild. In einem der Logos steht ein Wort aus der Liste „Klima“
+  (der Name eines Ministeriums). Das ist ein gewöhnlicher Schrift-Treffer.
+- **Warum nicht aufdeckbar:** Die Gegenprüfung sah den gelesenen Text als Grenzfall, die zweite Meinung (Chromes
+  Modell) gab ihn als harmlos frei. Der Rahmen um das Bild wurde damit wieder gezeigt – das Bild selbst behielt aber
+  den Zustand „Treffer“ und blieb dadurch unscharf. Weil kein unscharfer Block mehr darum lag, hing nirgends
+  mehr das Aufdecken. Betroffen war jede Freigabe eines Schrift-Treffers (Gegenprüfung, zweite Meinung, gute
+  Nachricht); bei Treffern im Text oder in der Bildbeschreibung trat es nicht auf.
+- **Jetzt:** Wird ein Block freigegeben, werden seine Bilder mit Schrift-Treffer ebenfalls scharf. Zusätzlich
+  lässt sich ein Bild im Zustand „Treffer“ ohne unscharfen Block immer durch Gedrückthalten zeigen (Sicherung,
+  falls so ein Zustand noch einmal auf anderem Weg entsteht).
+
+Gemessen auf der gemeldeten Seite mit den Einstellungen des Nutzers (die zweite Meinung durch ein Ersatzmodell
+gespielt, das „harmlos“ urteilt – Chromes Modell läuft in der Testumgebung nicht): 1.31.7 Bild nach dem Urteil
+unscharf, nach 2,6 s Gedrückthalten weiter unscharf; jetzt nach dem Urteil scharf. Ohne zweite Meinung bleibt das
+Bild in beiden Ständen unscharf und lässt sich aufdecken. Häufigkeit: Im Aufdeck-Protokoll des Nutzers waren
+2 von 907 automatischen Freigaben Schrift-Treffer – selten, aber jedes Mal ein Bild, das nicht mehr sichtbar zu
+machen war. Test: `test/nano.mjs` („Bild mit Schrift-Treffer, das die zweite Meinung freigibt …“, Testseite
+`test/site/nano-bild.html`, Bild `test/fixtures/ocr-grenzfall.png`).
+
 ### Synchronisieren zwischen Rechnern
 
 - **Einstellungen** liegen in `chrome.storage.sync`.

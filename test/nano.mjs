@@ -83,6 +83,19 @@ async function main() {
       assert.equal(await blurred(page, '#n-klar'), true);
     });
 
+    await step('Bild mit Schrift-Treffer, das die zweite Meinung freigibt, wird auch selbst wieder scharf', async () => {
+      const p = await ctx.newPage();
+      await p.goto(srv.base + '/nano-bild.html');
+      // Schrift im Bild trifft „Krieg“ (Liste) → unscharf; Grenzfall → Ersatzmodell urteilt „harmlos“ (Konzert).
+      await p.waitForFunction(() => !!document.querySelector('[data-sf-nano="harmlos"]'), null, { timeout: 30000 });
+      await p.waitForTimeout(300);
+      // Bis 1.31.7 blieb das Bild danach im Zustand „Treffer“ per CSS unscharf – ohne Block, an dem das
+      // Aufdecken hängt: Man konnte es nicht mehr sichtbar machen (Logo-Leiste auf einer Vereinsseite).
+      const z = await p.evaluate(() => { const i = document.querySelector('#nb-bild'); return { sf: i.dataset.sf, filter: getComputedStyle(i).filter, treffer: !!i.closest('[data-sf-hit]') }; });
+      assert.deepEqual(z, { sf: 'ok', filter: 'none', treffer: false });
+      await p.close();
+    });
+
     await step('Chrome-Modell: Urteile werden gemerkt, die Sitzung wird wiederverwendet', async () => {
       const r = await sw.evaluate(async () => {
         const t = () => performance.now();

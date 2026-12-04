@@ -2581,6 +2581,10 @@
       const imgs = block.tagName === 'IMG' ? [block] : imagesDeep(block);
       for (const img of imgs) {
         if (img.dataset.sf === 'ok' || img.dataset.sf === 'small') continue;
+        // Treffer in der Schrift des Bildes: Er hat diesen Block unscharf gemacht, und der Block ist jetzt
+        // freigegeben (Gegenprüfung, zweite Meinung, gute Nachricht). Bis 1.31.7 blieb das Bild im Zustand
+        // „Treffer“ per CSS unscharf – ohne Block, an dem das Aufdecken hängt.
+        if (img.dataset.sf === 'hit') { if (!closestDeep(img, '[data-sf-hit]')) setState(img, 'ok'); continue; }
         // Prüfung wurde abgebrochen, als der Block ausgeblendet wurde („pending“ ohne OCR-Auftrag):
         // neu starten, sonst bliebe das Bild für immer unscharf.
         if (['pending', 'wait', 'err'].includes(img.dataset.sf)) delete img.dataset.sfSrc;
@@ -2608,7 +2612,8 @@
   /** Bilder, die noch geprüft werden, lassen sich ebenso per Gedrückthalten aufdecken. */
   function pendingImageAt(target) {
     const img = target && target.tagName === 'IMG' ? target : null;
-    return img && ['wait', 'pending', 'err'].includes(img.dataset.sf) && !img.dataset.sfRevealed &&
+    // „hit“ ohne unscharfen Block darum sollte es nicht geben; falls doch, bleibt das Bild so aufdeckbar.
+    return img && ['wait', 'pending', 'err', 'hit'].includes(img.dataset.sf) && !img.dataset.sfRevealed &&
       !closestDeep(img, '[data-sf-hit]') ? img : null;
   }
 

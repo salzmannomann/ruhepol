@@ -13,6 +13,8 @@ const images = [
   ['ocr-kontrolle.png', ['Sonniges Wetter', 'am Wochenende'], ['#f7971e', '#ffd200']],
   ['ocr-nachgeladen.png', ['Streit im Gemeinderat', 'über neue Straße'], ['#134e5e', '#71b280']],
   ['alt-bild.png', ['', ''], ['#8e9eab', '#eef2f3']],
+  // Bild-Treffer, den die Gegenprüfung als Grenzfall sieht und die zweite Meinung freigibt (test/nano.mjs)
+  ['ocr-grenzfall.png', ['Krieg und', 'Konzert'], ['#41295a', '#2f0743']],
   ['rasen.png', null, null], // Foto-ähnliches Rauschen ohne Schrift (wie Rasen)
 ];
 

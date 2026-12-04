@@ -132,7 +132,7 @@ Alltag des Nutzers zu messen: von Hand einstufen wie die Teaser-Sammlungen (`ki-
 denen kein Artikel erkannt wurde – mit `tools/artikel-bereich.mjs` nachstellen. Für Tests und Messungen zieht
 `chrome.storage.local.sampleAll = true` auf jeder Seite eine Stichprobe (sonst etwa jede fünfte).
 
-## Offene Ideen (Stand 1.31.7)
+## Offene Ideen (Stand 1.31.8)
 
 Erledigt bis 1.30.9 (README): Texterkennung doppelt so schnell (PPM), Schlagwortprüfung, KI-Vorrang für
 wartende Bilder, weniger Neuvermessen; ein Bild braucht ~0,5 s bis scharf. Verworfen: Tesseract-Vorstufe,
@@ -143,7 +143,8 @@ Auffrischen der Beispiel-Teaser; Artikel mit Teasern im Artikel gelten als Artik
 gutem Ton werden gar nicht erst unscharf. 1.31.4: Wortlisten und Bedeutungs-Filter an 900 frisch eingestuften
 Teasern nachgeschärft. 1.31.5: Rechenzeit im Hauptthread halbiert (jeder Bereich nur einmal durchlaufen,
 Unscharfstellen gebündelt). 1.31.6: Protokoll mit Stichprobe, KI-Wert, kiText, Hinweisen. 1.31.7: Daumen-Leiste verdeckt den aufgedeckten
-Inhalt nicht mehr und ist neu gestaltet (gezeichnete Symbole; Tests wählen die Knöpfe über `aria-label`).
+Inhalt nicht mehr und ist neu gestaltet (gezeichnete Symbole; Tests wählen die Knöpfe über `aria-label`). 1.31.8: Bild mit
+Schrift-Treffer wird mit seinem Block freigegeben (blieb sonst unscharf und nicht aufdeckbar).
 
 1. **Bedeutungs-Filter und Listen:** 1.31.4 hat Wortformen ergänzt und zehn neutrale Vergleichstexte samt
    Schwellen eingestellt (README): durchgerutscht 15 → 3 von 147, unbedenkliche unscharf 53 → 46 von 636. Offen:
